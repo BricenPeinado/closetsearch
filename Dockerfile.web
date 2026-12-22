@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=24.5.0
+ARG NODE_VERSION=24.24.0
 
 FROM node:${NODE_VERSION}-bookworm-slim AS build
 ENV COREPACK_HOME=/corepack
@@ -15,7 +15,7 @@ ARG VITE_API_BASE_URL=http://localhost:4000
 RUN VITE_API_BASE_URL="${VITE_API_BASE_URL}" \
   corepack pnpm --filter @closetsearch/web... build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/BricenPeinado/closetsearch" \
       org.opencontainers.image.title="ClosetSearch Web"

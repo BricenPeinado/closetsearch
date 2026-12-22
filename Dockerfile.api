@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=24.5.0
+ARG NODE_VERSION=24.24.0
 
 FROM node:${NODE_VERSION}-bookworm-slim AS build
 ENV COREPACK_HOME=/corepack
@@ -12,7 +12,21 @@ COPY . .
 RUN corepack pnpm install --frozen-lockfile \
   && corepack pnpm --filter @closetsearch/api... build
 
-FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+FROM node:${NODE_VERSION}-alpine3.23 AS dependencies
+WORKDIR /workspace
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/
+COPY packages/providers/package.json packages/providers/
+COPY packages/shared/package.json packages/shared/
+RUN corepack enable && corepack prepare pnpm@10.0.0 --activate \
+  && corepack pnpm --filter @closetsearch/api... install --prod --ignore-scripts --frozen-lockfile
+
+# Copy the runtime binary and production packages only. The package manager,
+# test harnesses and frontend toolchain do not belong in the deployed image.
+FROM alpine:3.23 AS runtime
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates libstdc++ \
+  && addgroup -g 1000 node && adduser -D -G node -u 1000 node
+COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 ENV NODE_ENV=production
 WORKDIR /workspace/apps/api
 
@@ -22,17 +36,18 @@ LABEL org.opencontainers.image.source="https://github.com/BricenPeinado/closetse
 RUN mkdir -p /var/lib/closetsearch \
   && chown -R node:node /var/lib/closetsearch
 
-COPY --from=build --chown=node:node /workspace/node_modules /workspace/node_modules
-COPY --from=build --chown=node:node /workspace/apps/api/node_modules /workspace/apps/api/node_modules
+COPY --from=dependencies --chown=node:node /workspace/node_modules /workspace/node_modules
+COPY --from=dependencies --chown=node:node /workspace/apps/api/node_modules /workspace/apps/api/node_modules
 COPY --from=build --chown=node:node /workspace/apps/api/package.json /workspace/apps/api/package.json
 COPY --from=build --chown=node:node /workspace/apps/api/dist /workspace/apps/api/dist
 COPY --from=build --chown=node:node /workspace/packages/providers/package.json /workspace/packages/providers/package.json
-COPY --from=build --chown=node:node /workspace/packages/providers/node_modules /workspace/packages/providers/node_modules
+COPY --from=dependencies --chown=node:node /workspace/packages/providers/node_modules /workspace/packages/providers/node_modules
 COPY --from=build --chown=node:node /workspace/packages/providers/dist /workspace/packages/providers/dist
 COPY --from=build --chown=node:node /workspace/packages/shared/package.json /workspace/packages/shared/package.json
 COPY --from=build --chown=node:node /workspace/packages/shared/dist /workspace/packages/shared/dist
 
 USER node
+RUN node --input-type=module -e "await import('./dist/app.js')"
 EXPOSE 4000
 STOPSIGNAL SIGTERM
 

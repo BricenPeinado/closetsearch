@@ -69,32 +69,7 @@ jobs:
         run: corepack pnpm test
 
       - name: Dependency vulnerability gate
-        id: audit
         run: corepack pnpm deps:check
-
-      - name: Show candidate security updates for review
-        if: failure() && steps.audit.outcome == 'failure' && github.head_ref == 'codex/archive-discovery'
-        run: |
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from "node:fs";
-          const manifest = JSON.parse(readFileSync("package.json","utf8"));
-          Object.assign(manifest.pnpm.overrides, {
-            "@eslint/eslintrc>js-yaml": "4.3.2",
-            "minimatch@3>brace-expansion": "1.1.20",
-            "minimatch@10>brace-expansion": "5.0.11",
-            "cross-spawn": "7.1.1",
-            "tinypool": "2.1.2",
-            "nanoid": "3.3.18",
-            "postcss": "8.5.18",
-            "source-map-js": "1.2.2",
-            "browserslist": "4.28.7",
-            "react-router-dom": "7.18.5",
-            "vite": "7.3.8"
-          });
-          writeFileSync("package.json",JSON.stringify(manifest,null,2)+"\n");
-          JS
-          corepack pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
-          git diff --no-color -- package.json pnpm-lock.yaml
 
   postgres:
     name: PostgreSQL migration and recovery
@@ -102,7 +77,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17.5-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_DB: closetsearch_ci
           POSTGRES_PASSWORD: closetsearch_ci_password
@@ -134,12 +109,11 @@ jobs:
       - name: Install frozen workspace
         run: corepack pnpm install --frozen-lockfile
 
-      - name: Match the backup client to the PostgreSQL 17 service
+      - name: Use the backup utilities shipped with the test database
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes postgresql-client-17
-          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
-          /usr/lib/postgresql/17/bin/pg_dump --version
+          docker cp scripts/postgres-backup.sh "${{ job.services.postgres.id }}:/tmp/postgres-backup.sh"
+          docker cp scripts/postgres-restore.sh "${{ job.services.postgres.id }}:/tmp/postgres-restore.sh"
+          docker exec "${{ job.services.postgres.id }}" pg_dump --version
 
       - name: Migrate a clean PostgreSQL database
         run: corepack pnpm db:migrate
@@ -149,10 +123,12 @@ jobs:
 
       - name: Create engine-level backup
         env:
-          BACKUP_DIR: ${{ runner.temp }}/closetsearch-backups
+          BACKUP_DIR: /tmp/closetsearch-backups
           BACKUP_REQUIRE_ENCRYPTION: "false"
           BACKUP_RETENTION_DAYS: "14"
-        run: sh scripts/postgres-backup.sh
+        run: |
+          docker exec -e DATABASE_URL -e BACKUP_DIR -e BACKUP_REQUIRE_ENCRYPTION -e BACKUP_RETENTION_DAYS \
+            "${{ job.services.postgres.id }}" sh /tmp/postgres-backup.sh
 
       - name: Create isolated restore target
         run: psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --command="CREATE DATABASE closetsearch_restore_ci"
@@ -163,9 +139,12 @@ jobs:
           RESTORE_DATABASE_URL: postgresql://closetsearch_ci:closetsearch_ci_password@127.0.0.1:5432/closetsearch_restore_ci
           RESTORE_TARGET_DATABASE: closetsearch_restore_ci
         run: |
-          backup_path=$(find "${{ runner.temp }}/closetsearch-backups" -type f -name 'closetsearch-*.dump' -print -quit)
-          test -n "$backup_path"
-          sh scripts/postgres-restore.sh "$backup_path"
+          docker exec -e RESTORE_CONFIRMATION -e RESTORE_DATABASE_URL -e RESTORE_TARGET_DATABASE \
+            "${{ job.services.postgres.id }}" sh -ec '
+              set -- /tmp/closetsearch-backups/closetsearch-*.dump
+              test "$#" -eq 1 && test -s "$1"
+              sh /tmp/postgres-restore.sh "$1"
+            '
           expected_migrations=$(find apps/api/src/db/postgres/migrations -type f -name '*.sql' | wc -l | tr -d ' ')
           restored_migrations=$(psql "$RESTORE_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command='SELECT COUNT(*) FROM postgres_schema_migrations')
           test "$restored_migrations" = "$expected_migrations"
@@ -176,7 +155,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17.5-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_DB: closetsearch_e2e
           POSTGRES_PASSWORD: closetsearch_e2e_password

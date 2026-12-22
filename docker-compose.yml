@@ -12,6 +12,7 @@ x-postgres-environment: &postgres-environment
   POSTGRES_TRANSACTION_RETRY_LIMIT: ${POSTGRES_TRANSACTION_RETRY_LIMIT:-3}
 
 x-provider-environment: &provider-environment
+  FX_ENABLED: ${FX_ENABLED:-true}
   PROVIDER_RUNTIME_MODE: ${PROVIDER_RUNTIME_MODE:-real}
   PROVIDER_ALLOW_MOCK_FALLBACK: ${PROVIDER_ALLOW_MOCK_FALLBACK:-false}
   PROVIDER_MOCK_ENABLED: ${PROVIDER_MOCK_ENABLED:-false}
@@ -103,7 +104,7 @@ x-notification-environment: &notification-environment
 
 services:
   postgres:
-    image: postgres:17.5-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-closetsearch}
@@ -206,7 +207,7 @@ services:
     stop_grace_period: 10s
 
   backup:
-    image: postgres:17.5-alpine
+    image: postgres:17-alpine
     profiles: ["operations"]
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-closetsearch}:${POSTGRES_PASSWORD:-local-compose-password-change-me}@postgres:5432/${POSTGRES_DB:-closetsearch}
