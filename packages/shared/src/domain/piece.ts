@@ -1,5 +1,5 @@
 import { brandFromTitle, resolveCanonicalBrand } from "./brand-registry.js";
-import { listedConversion } from "./currency.js";
+import { exactMinorUnits, listedConversion } from "./currency.js";
 import type { Listing, Money } from "./listing.js";
 import { readTaggedSize } from "./tagged-size.js";
 
@@ -153,6 +153,6 @@ export function usdPrice(item: Listing): Money | undefined {
 export function usdCents(item: Listing) {
   const money = usdPrice(item);
   if (!money) return;
-  const cents = money.amountMinor ?? Math.round(money.amount * 100);
-  return Number.isSafeInteger(cents) && cents > 0 ? cents : undefined;
+  const cents = exactMinorUnits(money);
+  return cents !== undefined && cents > 0 ? cents : undefined;
 }

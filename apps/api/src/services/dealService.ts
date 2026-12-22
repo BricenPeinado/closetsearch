@@ -1,20 +1,24 @@
 import {
+  exactMinorUnits,
+  getCurrencyFractionDigits,
   pieceIdentity,
   type PriceSnapshot,
   type UnderpricedListingSignal,
 } from "@closetsearch/shared";
 import { getMinimumComparableSampleSize } from "./marketRangeService.js";
 
+interface Observation {
+  row: PriceSnapshot;
+  minor: number;
+}
 interface Segment {
   size?: string;
-  sold: PriceSnapshot[];
-  active: PriceSnapshot[];
+  sold: Observation[];
+  active: Observation[];
 }
 const day = 86400000;
-function priceOrder(a: PriceSnapshot, b: PriceSnapshot) {
-  return (
-    a.normalizedPriceAmount - b.normalizedPriceAmount || a.listingId.localeCompare(b.listingId)
-  );
+function priceOrder(a: Observation, b: Observation) {
+  return a.minor - b.minor || a.row.listingId.localeCompare(b.row.listingId);
 }
 
 /** Compare the latest distinct offers per model. Never mix asking and sold
@@ -46,6 +50,11 @@ export function findDeals(
       !/^[A-Z]{3}$/.test(row.normalizedPriceCurrency)
     )
       continue;
+    const minor = exactMinorUnits({
+      currency: row.normalizedPriceCurrency,
+      amount: row.normalizedPriceAmount,
+    });
+    if (minor === undefined) continue;
     const model = pieceIdentity(row.brand, row.title, row);
     if (!model || model.sizeConflict) continue;
     const key = JSON.stringify([
@@ -57,7 +66,7 @@ export function findDeals(
       row.normalizedPriceCurrency,
     ]);
     const segment = groups.get(key) ?? { active: [], sold: [], size: model.taggedSize };
-    segment[row.marketStatus].push(row);
+    segment[row.marketStatus].push({ row, minor });
     groups.set(key, segment);
   }
   const deals: UnderpricedListingSignal[] = [];
@@ -73,16 +82,19 @@ export function findDeals(
     const lower = Math.floor((n - 1) / 2);
     const upper = Math.floor(n / 2);
     const positions = [...new Set([0, lower, upper, n - 1])];
-    for (const [index, item] of active.entries()) {
+    for (const [index, { row: item, minor }] of active.entries()) {
       const peerAt = (i: number) => pool[i + (!useSold && i >= index ? 1 : 0)];
-      const valueAt = (i: number) => peerAt(i).normalizedPriceAmount;
-      const median = (valueAt(lower) + valueAt(upper)) / 2;
+      const valueAt = (i: number) => peerAt(i).row.normalizedPriceAmount;
+      // Twice the median preserves half-cent and half-yen midpoints.
+      const twiceMedian = BigInt(peerAt(lower).minor) + BigInt(peerAt(upper).minor);
+      const discount = Number(((twiceMedian - 2n * BigInt(minor)) * 100n) / twiceMedian);
+      if (discount < 15) continue;
+      const scale = 10 ** getCurrencyFractionDigits(item.normalizedPriceCurrency);
+      const median = Number(twiceMedian) / (2 * scale);
       const price = item.normalizedPriceAmount;
-      if (price > median * 0.85) continue;
       const belowRange = price < valueAt(0);
       const basis = useSold ? "confirmed_sold" : "observed_asking";
       const evidence = useSold ? "confirmed sales" : "other asking prices";
-      const discount = Math.floor(((median - price) * 100) / median);
       deals.push({
         id: item.listingId + ":" + basis,
         listingId: item.listingId,
@@ -96,7 +108,7 @@ export function findDeals(
         currentCurrency: item.normalizedPriceCurrency,
         comparableCount: n,
         evidence: positions.map((position) => {
-          const peer = peerAt(position);
+          const peer = peerAt(position).row;
           return {
             listingId: peer.listingId,
             listingTitle: peer.title!,

@@ -1,5 +1,6 @@
 export {
   convertMoneyWithQuote,
+  exactMinorUnits,
   getCurrencyFractionDigits,
   isUsableExchangeRate,
   listedConversion,

@@ -64,7 +64,7 @@ function parsePositiveDecimal(value: string) {
   return { denominator, numerator };
 }
 
-function toMinorAmount(money: Money) {
+export function exactMinorUnits(money: Money) {
   const digits = getCurrencyFractionDigits(money.currency);
   if (money.fractionDigits !== undefined && money.fractionDigits !== digits) return;
   const scale = 10 ** digits;
@@ -78,7 +78,7 @@ export function convertMoneyWithQuote(
 ): ConvertedMoney | undefined {
   const sourceCurrency = normalizeCurrency(money.currency);
   const targetCurrency = normalizeCurrency(quote.quoteCurrency);
-  const amountMinor = toMinorAmount(money);
+  const amountMinor = exactMinorUnits(money);
   const parsedRate = parsePositiveDecimal(quote.rate);
 
   if (

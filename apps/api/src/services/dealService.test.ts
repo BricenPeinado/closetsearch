@@ -29,6 +29,30 @@ function row(n: number, overrides: Partial<PriceSnapshot> = {}): PriceSnapshot {
 }
 const prices = [400, 450, 500, 550];
 describe("free deal discovery", () => {
+  it("includes exactly 15 percent below the median, but never rounds a smaller discount up", () => {
+    const sales = [195, 200.1, 202.3, 230].map((price) => row(price, { marketStatus: "sold" }));
+    const deals = findDeals([row(171.02), row(171.03), ...sales], now);
+    expect(deals).toMatchObject([
+      {
+        currentPrice: 171.02,
+        observedMedianPrice: 201.2,
+        label: "15% below sold median",
+      },
+    ]);
+  });
+  it("preserves half-minor-unit medians and rejects fractional yen", () => {
+    const yen = (price: number, marketStatus: "active" | "sold") =>
+      row(price, { marketStatus, normalizedPriceCurrency: "JPY", priceCurrency: "JPY" });
+    const sales = [18000, 20000, 20001, 22000].map((p) => yen(p, "sold"));
+    const deals = findDeals(
+      [yen(17000, "active"), yen(17001, "active"), yen(16999.5, "active"), ...sales],
+      now,
+    );
+    expect(deals).toMatchObject([
+      { currentPrice: 17000, observedMedianPrice: 20000.5, label: "15% below sold median" },
+    ]);
+  });
+
   it("ranks with a leave-one-out median and excludes the offer itself", () => {
     const input = [row(200), ...prices.map((p) => row(p))];
     expect(findDeals(input, now)[0]).toMatchObject({
