@@ -49,6 +49,7 @@ import { ListingCard, type ListingCardEngagementContext } from "./components/lis
 import { ListingDetailRoutePage } from "./components/listing-detail-page";
 import { InfiniteScrollSentinel } from "./components/infinite-scroll-sentinel";
 import { VisualSearch } from "./components/visual-search";
+import { ResaleCalculator } from "./components/resale-calculator";
 import { MarketLinks } from "./components/market-links";
 import { ScrollPositionRestoration } from "./components/scroll-position-restoration";
 import { AccountSecurityPanel } from "./components/account-security";
@@ -3161,6 +3162,10 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
                       Seen {formatRecentSearchDate(signal.observedAt)}
                     </span>
                   </div>
+                  <ResaleCalculator
+                    amount={signal.currentPrice}
+                    currency={signal.currentCurrency}
+                  />
                 </article>
               ))}
             </div>

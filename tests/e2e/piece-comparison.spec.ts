@@ -16,6 +16,13 @@ test("brand search → model offers → same tagged size → another detail", as
   await panel.getByRole("button", { name: "Size 42 only" }).click();
   await expect(panel.locator("li")).toHaveCount(1);
   await expect(panel).toContainText("345");
+  await page.getByText("Estimate resale proceeds", { exact: true }).click();
+  await page.getByLabel("Resale price (USD)").fill("510");
+  await page.getByLabel("Selling fee (%)").fill("10");
+  await page.getByLabel("Other costs (USD)").fill("20");
+  await expect(page.locator(".resale-calculator output")).toHaveText(
+    "Selling fee $51.00 · Estimated profit $19.00",
+  );
   await panel.locator("li a").click();
   await expect(
     page.getByRole("heading", { name: "Balenciaga Alaska Boots Black EU 42", level: 1 }),

@@ -31,7 +31,11 @@ ports and run Chromium.
   Prefer recent confirmed sales (90 days). If one to three sales exist,
   withhold the deal. With no sales, show a separately labeled comparison to
   other asks from the past seven days. Recheck source availability. Price gaps
-  cannot establish profit.
+  cannot establish profit. The resale calculator on fixed-price listings
+  and research cards subtracts the purchase price, a percentage selling fee
+  and extra costs from an assumed sale price. Enter amounts in the displayed
+  currency. For the $420 example, selling at $510 with a 10% fee and $20 in
+  other costs would leave $19. The calculator also shows losses.
 - Photo search compares coarse spatial color and edge patterns for up to
   96 loaded images. Results are best for similar framing and background.
   It does not identify models, infer authenticity or index entire marketplaces.

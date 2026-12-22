@@ -21,6 +21,7 @@ import {
 } from "../product-formatting";
 import { PriceTrendPanel } from "./price-trend-panel";
 import { PieceComparison } from "./piece-comparison";
+import { ResaleCalculator } from "./resale-calculator";
 import { MarketLinks } from "./market-links";
 
 const fallbackImageUrl = "/listing-placeholder.svg";
@@ -386,6 +387,13 @@ function ListingDetail({
       </div>
 
       <PieceComparison key={listing.id} listing={listing} locale={locale} />
+      {status === "active" && listing.listingType === "buy_now" ? (
+        <ResaleCalculator
+          key={"resale:" + listing.id}
+          amount={(displayPrice ?? originalPrice).amount}
+          currency={(displayPrice ?? originalPrice).currency}
+        />
+      ) : null}
       {translatedDescription || originalDescription ? (
         <section aria-labelledby="listing-description-heading" className="listing-description">
           <div className="section-heading">

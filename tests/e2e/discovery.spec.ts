@@ -62,8 +62,8 @@ test("photo search ranks local color matches and leaves the reference file on de
       },
     }),
   );
-  await page.route("https://**", (route) =>
-    route.request().url().endsWith("/allowed.png")
+  await page.route(/^https:\/\//, (route) =>
+    new URL(route.request().url()).pathname === "/allowed.png"
       ? route.fulfill({
           body: png,
           contentType: "image/png",
@@ -73,6 +73,7 @@ test("photo search ranks local color matches and leaves the reference file on de
   );
   await page.goto("/search?q=Balenciaga");
   const cards = page.locator(".listing-card__link");
+  await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText(a.title);
   await page.getByText("Search by photo", { exact: true }).click();
   const uploads: string[] = [];
@@ -89,7 +90,9 @@ test("photo search ranks local color matches and leaves the reference file on de
   await page
     .getByLabel("Choose a reference photo")
     .setInputFiles({ name: "private-reference.png", mimeType: "image/png", buffer: png });
-  await expect(page.getByText(/Compared 1 of 2 photos/)).toBeVisible();
+  await expect(page.locator('.visual-search [role="status"]')).toContainText(
+    "Compared 1 of 2 photos",
+  );
   await expect(cards.first()).toContainText(b.title);
   await page.getByRole("button", { name: "Restore original order" }).click();
   await expect(cards.first()).toContainText(a.title);
