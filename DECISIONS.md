@@ -35,10 +35,23 @@ before using it. Reject a conflicting conversion while retaining the
 original ask. Apply the same fallback to price ordering and display so an
 outage cannot hide the USD amount that determined an offer's rank.
 
+Verify availability and listing type when explicitly filtered, even if the
+provider accepted the filter. Do this before pagination because a provider
+can return a mixture of sold items, auctions and active fixed-price offers.
+
+Sold status on a listing confirms availability changed. It does not confirm
+what a buyer paid. Keep a listing visible with an unconfirmed amount and
+exclude it from sales research. Only a separate final price can supply a
+sale observation. Never use a generic update time as a transaction date.
+
 Keep color and material evidence through normalization, search and pricing.
 In the comparison view, allow missing attributes but reject conflicts. For
 deal screening, separate unknown variants from known ones so unsupported
 comparisons cannot lift an asking-price or sold-price median.
+
+Use exact minor units for deal thresholds. Keep the sum of both middle
+amounts until the comparison is complete, including half-cent medians.
+Display whole percentage discounts rounded down.
 
 Preserve the sizing system when reconciling a provider size with an explicit
 size in the title. Treat EU 42 and 42 EU as equivalent, but leave a bare

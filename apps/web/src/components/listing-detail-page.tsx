@@ -233,7 +233,21 @@ function ListingDetail({
           </div>
 
           <div className="listing-detail__pricing">
-            <PricingItem label="Original price" value={formatMoney(originalPrice, locale)} />
+            {status === "sold" && listing.listingType !== "auction" && listing.market?.soldPrice ? (
+              <PricingItem
+                label="Confirmed sale price"
+                value={formatMoney(listing.market.soldPrice, locale)}
+              />
+            ) : null}
+            <PricingItem
+              label="Original price"
+              note={
+                status === "sold" && listing.listingType !== "auction" && !listing.market?.soldPrice
+                  ? "The marketplace marked this piece sold. The final sale price is unconfirmed."
+                  : undefined
+              }
+              value={formatMoney(originalPrice, locale)}
+            />
             {displayPrice ? (
               <PricingItem
                 label="Converted display price"

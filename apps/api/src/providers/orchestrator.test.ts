@@ -435,6 +435,52 @@ describe("runProviderSearch", () => {
     );
   });
 
+  it("verifies mixed availability and listing types before paging even if a provider ignores filters", async () => {
+    const seen: number[] = [];
+    const provider: Provider = {
+      id: "mock",
+      name: "Test",
+      async search({ pagination }) {
+        const page = pagination?.page ?? 1;
+        seen.push(page);
+        const active: Listing = { ...createListing("available"), market: { status: "active" } };
+        const sold: Listing = { ...createListing("closed"), market: { status: "sold" } };
+        const unavailable: Listing = {
+          ...createListing("gone"),
+          market: { status: "active" },
+          lifecycle: { observedAt: active.fetchedAt, status: "removed" },
+        };
+        const auction: Listing = {
+          ...createListing("bid"),
+          market: { status: "active" },
+          listingType: "auction",
+          auction: { bidCount: 1 },
+        };
+        return {
+          providerId: "mock",
+          status: "success",
+          listings: page === 1 ? [sold, unavailable, auction, createListing("unknown")] : [active],
+          pagination: { page, pageSize: 4, hasMore: page === 1, totalCount: 5 },
+        };
+      },
+    };
+    const runtime = createRuntime([{ mode: "mock", name: provider.name, provider }]);
+    const available = await runProviderSearch(
+      { text: "boots", marketScope: "active", listingTypes: ["buy_now"] },
+      runtime,
+    );
+    expect(seen).toEqual([1, 2]);
+    expect(available.listings.map((item) => item.id)).toEqual(["available"]);
+    expect(available.pagination.totalCount).toBeUndefined();
+    const closed = await runProviderSearch({ text: "boots", marketScope: "sold" }, runtime);
+    expect(closed.listings.map((item) => item.id)).toEqual(["closed"]);
+    const bids = await runProviderSearch(
+      { text: "boots", marketScope: "active", listingTypes: ["auction"] },
+      runtime,
+    );
+    expect(bids.listings.map((item) => item.id)).toEqual(["bid"]);
+  });
+
   it("uses sourced USD amounts before selecting a page and preserves original prices", async () => {
     const jpy = { amount: 20000, currency: "JPY", amountMinor: 20000, fractionDigits: 0 };
     const japanese: Listing = {

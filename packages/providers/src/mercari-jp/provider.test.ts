@@ -72,8 +72,11 @@ describe("createMercariJpProvider", () => {
       },
     });
     expect(result.listings[1]).toMatchObject({
-      market: { status: "sold", soldPrice: { amountMinor: 19_000 } },
+      price: { amountMinor: 19_000 },
+      market: { status: "sold", isExcludedFromAnalytics: true },
+      analyticsEligibility: { eligible: false, exclusionReasons: ["unconfirmed_sold_price"] },
     });
+    expect(result.listings[1]?.market?.soldPrice).toBeUndefined();
     expect(result.pagination).toMatchObject({
       hasMore: true,
       nextCursor: "mercari-next-2",

@@ -111,6 +111,7 @@ test("details recheck a cached card on retry and do not revive a removed listing
     ...card,
     price,
     pricing: { original: price },
+    market: { status: "sold", soldPrice: undefined as typeof price | undefined },
     lifecycle: { ...card.lifecycle, status: "sold" },
   };
   let status = 503;
@@ -131,7 +132,18 @@ test("details recheck a cached card on retry and do not revive a removed listing
   await retry.click();
   await expect(page.locator(".listing-detail__pricing")).toContainText("$380.00");
   await expect(page.locator(".listing-detail__status")).toHaveText("sold");
+  await expect(page.locator(".listing-detail__pricing")).toContainText(
+    "final sale price is unconfirmed",
+  );
   await expect(page.getByText("Estimate resale proceeds", { exact: true })).toHaveCount(0);
+
+  sold.market.soldPrice = { ...price, amount: 325, amountMinor: 32500 };
+  await page.reload();
+  const pricing = page.locator(".listing-detail__pricing");
+  await expect(pricing).toContainText("Confirmed sale price");
+  await expect(pricing).toContainText("$325.00");
+  await expect(pricing).toContainText("$380.00");
+  await expect(pricing).not.toContainText("unconfirmed");
 
   status = 404;
   await page.reload();

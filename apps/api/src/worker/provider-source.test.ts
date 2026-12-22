@@ -98,6 +98,28 @@ describe("provider ingestion source", () => {
     expect(first.idempotencyKey).not.toBe(laterObservation.idempotencyKey);
   });
 
+  it("does not treat an active listing returned by a sold search as a sale", () => {
+    const observation = toListingObservation(listing({ market: { status: "active" } }), "sold");
+    expect(observation.marketStatus).toBe("active");
+    expect(observation.soldPrice).toBeUndefined();
+  });
+
+  it("keeps a sold listing without a sale amount out of analytics", () => {
+    const observation = toListingObservation(
+      listing({
+        lifecycle: { observedAt: "2026-07-24T12:00:00.000Z", status: "sold" },
+        market: { status: "sold" },
+      }),
+      "sold",
+    );
+    expect(observation).toMatchObject({
+      marketStatus: "sold",
+      availability: "sold",
+      analyticsEligible: false,
+    });
+    expect(observation.soldPrice).toBeUndefined();
+  });
+
   it("keeps confirmed sold price distinct from asking price", () => {
     const observation = toListingObservation(
       listing({

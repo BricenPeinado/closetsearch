@@ -67,10 +67,12 @@ describe("createDepopProvider", () => {
       seller: { username: "archivecloset" },
       lifecycle: { status: "active" },
     });
-    expect(result.listings[1]?.market).toMatchObject({
-      status: "sold",
-      soldPrice: { amountMinor: 9_000 },
+    expect(result.listings[1]).toMatchObject({
+      price: { amountMinor: 9_000 },
+      market: { status: "sold", isExcludedFromAnalytics: true },
+      analyticsEligibility: { eligible: false, exclusionReasons: ["unconfirmed_sold_price"] },
     });
+    expect(result.listings[1]?.market?.soldPrice).toBeUndefined();
     expect(result.pagination).toMatchObject({
       nextCursor: "depop-next-2",
       hasMore: true,

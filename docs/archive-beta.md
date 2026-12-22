@@ -67,7 +67,10 @@ ports and run Chromium.
   the comparison median. Compare the same inferred model, color, material,
   condition, tagged size and currency. A missing attribute cannot match a known
   one for a deal estimate. Require four distinct other listings.
-  Prefer recent confirmed sales (90 days). If one to three sales exist,
+  Prefer recent confirmed sales (90 days). The current Depop and Mercari
+  Japan formats supply listing prices only. Sold items from these sources
+  show an unconfirmed sale price and do not count as sales evidence. Grailed
+  requires a positive explicit sold amount. If one to three sales exist,
   withhold the deal. With no sales, show a separately labeled comparison to
   other asks from the past seven days. Expand the price evidence to review
   the low, middle and high observations. For an even sample the two middle

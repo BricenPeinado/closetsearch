@@ -98,11 +98,7 @@ function marketStatus(
   listing: Listing,
   scope: ProviderIngestionRequest["ingestionScope"],
 ): MarketStatus {
-  if (
-    scope === "sold" ||
-    listing.market?.status === "sold" ||
-    listing.lifecycle?.status === "sold"
-  ) {
+  if (listing.market?.status === "sold" || listing.lifecycle?.status === "sold") {
     return "sold";
   }
 
@@ -116,7 +112,7 @@ function marketStatus(
     return "active";
   }
 
-  return "unknown";
+  return scope === "sold" ? "sold" : "unknown";
 }
 
 function availability(
@@ -270,7 +266,8 @@ export function toListingObservation(
 
   const normalizedMarketStatus = marketStatus(listing, scope);
   const auctionCompletedPrice = exactMoney(listing.auction?.completedPrice);
-  const soldPrice = exactMoney(listing.market?.soldPrice);
+  const reportedSale = exactMoney(listing.market?.soldPrice);
+  const soldPrice = reportedSale && reportedSale.amountMinor > 0n ? reportedSale : undefined;
   const observationKind =
     listing.listingType === "auction" && normalizedMarketStatus === "active"
       ? ("current_bid" as const)
@@ -295,6 +292,7 @@ export function toListingObservation(
 
   return {
     analyticsEligible:
+      (normalizedMarketStatus !== "sold" || !!soldPrice || !!auctionCompletedPrice) &&
       listing.source.dataOrigin !== "mock" &&
       listing.source.isMock !== true &&
       listing.analyticsEligibility?.eligible !== false &&

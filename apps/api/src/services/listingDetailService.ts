@@ -568,7 +568,7 @@ export class ListingDetailService {
       market:
         row.market_status === "active" || row.market_status === "sold"
           ? {
-              askingPrice: originalPrice,
+              askingPrice: row.market_status === "active" ? originalPrice : undefined,
               isExcludedFromAnalytics: !row.analytics_eligible,
               soldPrice: confirmedSoldPrice,
               status: row.market_status,

@@ -142,6 +142,28 @@ describe("ListingDetailService", () => {
     await Promise.all(harnesses.splice(0).map((harness) => harness.database.close()));
   });
 
+  it("distinguishes the final amount from the original listing on a sold fixed-price piece", async () => {
+    const harness = await createPostgresTestHarness();
+    harnesses.push(harness);
+    const item = japaneseAuction();
+    const soldPrice = { currency: "JPY", amount: 22000, amountMinor: 22000, fractionDigits: 0 };
+    const observation = toListingObservation(
+      {
+        ...item,
+        auction: undefined,
+        listingType: "buy_now",
+        lifecycle: { observedAt: item.fetchedAt, status: "sold" },
+        market: { status: "sold", soldPrice },
+      },
+      "sold",
+    );
+    await harness.dataPlane.listings.upsertObservation(observation);
+    const detail = await new ListingDetailService(harness.dataPlane).getListing(item.id);
+    expect(detail?.market?.askingPrice).toBeUndefined();
+    expect(detail?.market?.soldPrice).toEqual(soldPrice);
+    expect(detail?.pricing?.original.amount).toBe(24800);
+  });
+
   it("preserves Japanese source text and limitations through ingestion without leaking raw metadata", async () => {
     const harness = await createPostgresTestHarness();
     harnesses.push(harness);

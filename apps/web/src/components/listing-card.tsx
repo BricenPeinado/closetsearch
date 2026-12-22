@@ -224,6 +224,9 @@ export function ListingCard({
       <div className="listing-card__footer">
         <div className="listing-card__prices">
           <strong>{formatMoney(displayPrice ?? originalPrice)}</strong>
+          {status === "sold" && listing.listingType !== "auction" && !listing.market?.soldPrice ? (
+            <span>Sale price unconfirmed</span>
+          ) : null}
           {convertedPrice ? <span>Originally {formatMoney(originalPrice)}</span> : null}
           {listing.pricing?.shipping ? (
             <span>Shipping {formatMoney(listing.pricing.shipping)}</span>

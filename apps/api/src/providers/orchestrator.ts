@@ -980,9 +980,19 @@ async function collectProviderCandidates(
       const droppedListings = response.warnings?.some(
         (warning) => warning.code === "normalization_dropped",
       );
-      const listings = designer
-        ? response.listings.filter((listing) => matchesDesigner(listing, designer))
-        : response.listings;
+      // Providers may return mixed inventory even for a scoped request.
+      // Check the batch before selecting a page so mismatches cannot fill it.
+      const listings = response.listings.filter((listing) => {
+        if (designer && !matchesDesigner(listing, designer)) return false;
+        if (query.listingTypes?.length && !query.listingTypes.includes(listing.listingType))
+          return false;
+        if (!query.marketScope) return true;
+        const status = listing.lifecycle?.status ?? listing.market?.status;
+        return (
+          status === query.marketScope &&
+          (!listing.market || listing.market.status === query.marketScope)
+        );
+      });
       summary.resultCount = listings.length;
       const totalCountReliable =
         !textFallback &&

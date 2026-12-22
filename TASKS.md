@@ -5,6 +5,7 @@
 - [x] Resolve designer names and aliases in the Brand filter and verify single-label fallback against eBay and Grailed fixtures
 - [x] Resolve exact designer searches in the main search bar and check provider results against the requested label
 - [x] Continue past empty and duplicate-only batches without automatic request loops
+- [x] Check active, sold, auction and fixed-price filters against normalized marketplace responses before pagination
 - [x] Compare likely model matches, separate variants, and filter by size
 - [x] Keep regional and title-only size tags distinct in comparisons and deal estimates
 - [x] Check catalog prices and availability on detail visits and handle removed listings
@@ -12,7 +13,9 @@
 - [x] Default foreign-currency display to sourced USD when a quote is available
 - [x] Verify stored conversions and keep fallback prices consistent across display, ranking and comparison
 - [x] Make market research free to accounts and separate sold and asking evidence
+- [x] Evaluate the 15% cutoff using exact minor units, including half-unit medians
 - [x] Link the observations behind each deal's median and range, with source and time
+- [x] Keep sold status separate from a confirmed sale amount across marketplace adapters, ingestion and listing detail
 - [x] Rank loaded listings on device, bound thumbnail requests and restore photo order on Back
 - [ ] Verify real provider pagination, currency quotes and image CORS in staging
 - [ ] Verify cross-market model precision on a reviewed, authorized sample
