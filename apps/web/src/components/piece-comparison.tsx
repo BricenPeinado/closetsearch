@@ -132,7 +132,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
               const original = item.pricing?.original ?? item.price;
               return (
                 <li key={item.id}>
-                  <Link to={"/listings/" + encodeURIComponent(item.id)} state={{ listing: item }}>
+                  <Link to={"/listings/" + encodeURIComponent(item.id)}>
                     <ListingPhoto listing={item} src={item.imageUrl} compact />
                     <span>
                       <strong>{item.title}</strong>

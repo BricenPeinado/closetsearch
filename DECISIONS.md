@@ -24,6 +24,12 @@ In the comparison view, allow missing attributes but reject conflicts. For
 deal screening, separate unknown variants from known ones so unsupported
 comparisons cannot lift an asking-price or sold-price median.
 
+Fetch listing details from the normalized catalog on every open. The search
+grid can keep its scroll position and snapshot, but an older card cannot
+establish current availability or the price used in a resale calculation.
+Accept one catalog request per detail visit and offer a retry on temporary
+failures. A catalog observation still needs confirmation at the marketplace.
+
 Photo search runs on the device and ranks only the loaded sample. This avoids
 storing private photos or paying for inference and limits coverage to readable
 thumbnails. Prefer partial results to a long scan on slow networks. Keep

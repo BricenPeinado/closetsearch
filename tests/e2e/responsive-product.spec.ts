@@ -49,6 +49,10 @@ async function installJapaneseListingFixture(page: Page) {
     }),
   );
 
+  let detail: Record<string, unknown> | undefined;
+  await page.route(`${apiUrl}/listings/${encodedListingId}`, (route) =>
+    route.fulfill({ json: { listing: detail } }),
+  );
   await page.route(`${apiUrl}/feed?**`, async (route) => {
     const response = await route.fetch();
     const payload = (await response.json()) as {
@@ -173,6 +177,7 @@ async function installJapaneseListingFixture(page: Page) {
         translatedTitle: "Comme des Garçons black wool jacket",
       },
     ];
+    detail = payload.listings[0];
     payload.recommendation = {
       rankedItems: [
         {

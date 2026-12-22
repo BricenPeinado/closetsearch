@@ -4,6 +4,7 @@
 
 - [x] Resolve designer names and aliases in the Brand filter and verify single-label fallback against eBay and Grailed fixtures
 - [x] Compare likely model matches, separate variants, and filter by size
+- [x] Check catalog prices and availability on detail visits and handle removed listings
 - [x] Preserve provider color and material and separate pricing evidence for different variants
 - [x] Default foreign-currency display to sourced USD when a quote is available
 - [x] Make market research free to accounts and separate sold and asking evidence

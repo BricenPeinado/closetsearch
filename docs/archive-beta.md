@@ -28,6 +28,11 @@ ports and run Chromium.
   supply evidence. A title alone cannot verify authenticity. The unfiltered
   marketplace total is hidden. Multiple labels and unsupported filters stay
   subject to each provider's capabilities.
+- Opening a listing from a card, a comparison or a shared link requests its
+  latest catalog observation. This does not contact the seller or guarantee
+  live inventory. Confirm availability on the marketplace. A temporary
+  failure or ten-second timeout offers a retry. A missing catalog entry
+  shows an unavailable page. Neither case displays a cached card price.
 - Comparisons request up to 48 candidates per page in a targeted search.
   Use Check more listings to include additional pages. A failed page can
   be retried without losing earlier offers or the selected size.

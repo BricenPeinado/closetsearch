@@ -40,6 +40,48 @@ test("infinite browsing deduplicates overlaps and Back preserves the second page
   expect(requests).toBe(before);
 });
 
+test("details recheck a cached card on retry and do not revive a removed listing", async ({
+  page,
+}) => {
+  await page.route("https://**", (route) => route.abort());
+  const data = (await (
+    await page.request.get(api + "/search?q=Balenciaga")
+  ).json()) as SearchResponse;
+  const card = data.listings[0];
+  const price = { ...card.price, amount: 380, amountMinor: 38000, currency: "USD" };
+  const sold = {
+    ...card,
+    price,
+    pricing: { original: price },
+    lifecycle: { ...card.lifecycle, status: "sold" },
+  };
+  let status = 503;
+  await page.route(api + "/listings/" + encodeURIComponent(card.id), (route) => {
+    if (status === 200) return route.fulfill({ json: { listing: sold } });
+    const error = status === 404 ? "listing_not_found" : "unavailable";
+    return route.fulfill({ status, json: { error } });
+  });
+  await page.goto("/search?q=Balenciaga");
+  await page.evaluate((item) => {
+    sessionStorage.setItem("closetsearch.listing-detail.v1." + item.id, JSON.stringify(item));
+  }, card);
+  await page.locator(".listing-card__link").filter({ hasText: card.title }).click();
+  const retry = page.getByRole("button", { name: "Retry listing" });
+  await expect(retry).toBeVisible();
+  await expect(page.locator(".listing-detail__pricing")).toHaveCount(0);
+  status = 200;
+  await retry.click();
+  await expect(page.locator(".listing-detail__pricing")).toContainText("$380.00");
+  await expect(page.locator(".listing-detail__status")).toHaveText("sold");
+  await expect(page.getByText("Estimate resale proceeds", { exact: true })).toHaveCount(0);
+
+  status = 404;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
+  await expect(page.locator(".listing-detail__pricing")).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+});
+
 test("photo search ranks local color matches and leaves the reference file on device", async ({
   page,
 }) => {

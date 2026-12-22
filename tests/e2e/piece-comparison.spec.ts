@@ -52,6 +52,9 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
     };
   }
   const target = fixture(0, "ebay", "eBay");
+  await page.route(api + "/listings/" + encodeURIComponent(target.id), (route) =>
+    route.fulfill({ json: { listing: target } }),
+  );
   const first = fixture(1, "grailed", "Grailed");
   const differentSize = fixture(2, "depop", "Depop");
   const japan = fixture(1, "mercari-jp", "Mercari Japan");

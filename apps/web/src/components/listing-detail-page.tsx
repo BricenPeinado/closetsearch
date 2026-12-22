@@ -1,15 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Listing } from "@closetsearch/shared";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ApiClientError, fetchJson } from "../api-client";
 import { isListingEngagementEligible, recordEngagementEvent } from "../engagement-client";
-import {
-  loadRememberedListing,
-  normalizeListingContext,
-  normalizeListingDetailPayload,
-  rememberListingForDetail,
-  type ListingWithContext,
-} from "../listing-detail-data";
+import { normalizeListingDetailPayload, type ListingWithContext } from "../listing-detail-data";
 import {
   containsJapaneseText,
   formatDateTime,
@@ -33,14 +27,6 @@ function safeDecodeListingId(value: string) {
   } catch {
     return value;
   }
-}
-
-function routeListing(value: unknown) {
-  if (!value || typeof value !== "object") {
-    return undefined;
-  }
-
-  return normalizeListingDetailPayload((value as { listing?: unknown }).listing);
 }
 
 function isJapaneseMarketplace(listing: Listing) {
@@ -215,9 +201,10 @@ function ListingDetail({
           </div>
           <div className="chip-row">
             <span className="info-chip info-chip--accent">{listing.source.name}</span>
-            <span className="info-chip">
-              {listing.listingType === "auction" ? "Auction" : "Buy now"}
-            </span>
+            {listing.listingType === "auction" ? <span className="info-chip">Auction</span> : null}
+            {listing.listingType === "buy_now" ? (
+              <span className="info-chip">Fixed price</span>
+            ) : null}
             <span className={`info-chip listing-detail__status listing-detail__status--${status}`}>
               {status}
             </span>
@@ -455,36 +442,34 @@ function ListingDetail({
 }
 
 export function ListingDetailRoutePage() {
-  const location = useLocation();
   const { listingId = "" } = useParams();
-  const decodedListingId = safeDecodeListingId(listingId);
+  return <CatalogListing key={listingId} listingId={safeDecodeListingId(listingId)} />;
+}
+
+function CatalogListing({ listingId }: { listingId: string }) {
   const locale = getPreferredLocale();
   const timeZone = getPreferredTimeZone();
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     errorMessage?: string;
     listing?: ListingWithContext;
+    retryable?: boolean;
     status: "loading" | "success" | "error";
   }>({ status: "loading" });
 
   useEffect(() => {
-    const immediate = routeListing(location.state) ?? loadRememberedListing(decodedListingId);
-
-    if (immediate?.id === decodedListingId) {
-      const normalized = normalizeListingContext(immediate);
-      rememberListingForDetail(normalized);
-      setState({ listing: normalized, status: "success" });
-      return;
-    }
-
     const controller = new AbortController();
+    const timeout = AbortSignal.timeout(10_000);
+    const signal = AbortSignal.any([controller.signal, timeout]);
     setState({ status: "loading" });
-    void fetchJson<unknown>(`/listings/${encodeURIComponent(decodedListingId)}`, controller.signal)
+    // A card, a price comparison or a restored tab may predate a sale or price change.
+    void fetchJson<unknown>(`/listings/${encodeURIComponent(listingId)}`, signal, "no-store")
       .then((response) => {
+        signal.throwIfAborted();
         const listing = normalizeListingDetailPayload(response);
-        if (!listing || listing.id !== decodedListingId) {
+        if (!listing || listing.id !== listingId) {
           throw new Error("The listing response was incomplete.");
         }
-        rememberListingForDetail(listing);
         setState({ listing, status: "success" });
       })
       .catch((error: unknown) => {
@@ -497,16 +482,15 @@ export function ListingDetailRoutePage() {
           (error.status === 404 || error.code === "listing_not_found");
         setState({
           errorMessage: unavailable
-            ? "This listing is no longer available in ClosetSearch’s normalized catalog."
-            : error instanceof Error
-              ? error.message
-              : "The listing could not be loaded.",
+            ? "This listing is no longer in the Closet Search catalog."
+            : "We couldn’t verify this listing’s price and availability. Please try again.",
+          retryable: !unavailable,
           status: "error",
         });
       });
 
     return () => controller.abort();
-  }, [decodedListingId, location.state]);
+  }, [listingId, attempt]);
 
   if (state.status === "loading") {
     return (
@@ -526,6 +510,15 @@ export function ListingDetailRoutePage() {
           <h1>Listing unavailable</h1>
           <p>{state.errorMessage ?? "The listing could not be loaded."}</p>
           <div className="state-card__action">
+            {state.retryable ? (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setAttempt((count) => count + 1)}
+              >
+                Retry listing
+              </button>
+            ) : null}
             <Link className="secondary-button link-button" to="/search">
               Return to search
             </Link>

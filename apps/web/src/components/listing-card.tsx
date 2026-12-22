@@ -6,7 +6,6 @@ import {
   recordEngagementEvent,
   sessionViewDeduplicator,
 } from "../engagement-client";
-import { rememberListingForDetail } from "../listing-detail-data";
 import { formatMoney } from "../product-formatting";
 import { observeContinuousListingView } from "../listing-view-observer";
 
@@ -131,8 +130,6 @@ export function ListingCard({
   }
 
   function handleListingOpen() {
-    rememberListingForDetail(listing);
-
     if (!engagement || !isListingEngagementEligible(listing)) {
       return;
     }
@@ -193,12 +190,7 @@ export function ListingCard({
         </span>
       </button>
 
-      <Link
-        className="listing-card__link"
-        onClick={handleListingOpen}
-        state={{ listing }}
-        to={detailPath}
-      >
+      <Link className="listing-card__link" onClick={handleListingOpen} to={detailPath}>
         <div className="listing-card__image-wrap">
           <span className="listing-card__market-badge">{marketplaceName}</span>
           {hasListingTypeBadge ? (
@@ -241,12 +233,7 @@ export function ListingCard({
           ) : null}
         </div>
         <div className="listing-card__actions">
-          <Link
-            className="listing-card__detail-action"
-            onClick={handleListingOpen}
-            state={{ listing }}
-            to={detailPath}
-          >
+          <Link className="listing-card__detail-action" onClick={handleListingOpen} to={detailPath}>
             Details
           </Link>
           {!isMock && (

@@ -6,6 +6,23 @@ afterEach(() => {
 });
 
 describe("api-client", () => {
+  it("can bypass cached prices without disabling caching on unrelated reads", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    await fetchJson("/listings/ebay%3Aabc", undefined, "no-store");
+    await fetchJson("/health");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("/listings/ebay%3Aabc"),
+      expect.objectContaining({ cache: "no-store", credentials: "include" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("/health"),
+      expect.objectContaining({ cache: undefined }),
+    );
+  });
+
   it("normalizes network failures into a safe retryable error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
 
