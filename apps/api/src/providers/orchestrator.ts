@@ -14,6 +14,7 @@ import type {
   SearchQuery,
 } from "@closetsearch/shared";
 import { logWarn } from "../logger.js";
+import { applyDisplayCurrency, compareDisplayPrices } from "../services/exchangeRateService.js";
 import { incrementCounter, observeHistogram } from "../metrics.js";
 import { sanitizeProviderListing } from "./listing-sanitizer.js";
 import {
@@ -311,7 +312,7 @@ function buildProviderSummary(
   };
 }
 
-function sortListings(listings: Listing[], sort: SearchQuery["sort"]) {
+function sortListings(listings: Listing[], sort: SearchQuery["sort"], currency: string) {
   const sorted = [...listings];
   const stableTieBreak = (left: Listing, right: Listing) =>
     [left.providerId, left.providerListingId, left.id]
@@ -344,24 +345,11 @@ function sortListings(listings: Listing[], sort: SearchQuery["sort"]) {
 
   switch (sort) {
     case "price_asc":
-      sorted.sort((left, right) => {
-        const currencyComparison = left.price.currency.localeCompare(right.price.currency);
-        return (
-          currencyComparison ||
-          left.price.amount - right.price.amount ||
-          stableTieBreak(left, right)
-        );
-      });
-      break;
     case "price_desc":
-      sorted.sort((left, right) => {
-        const currencyComparison = left.price.currency.localeCompare(right.price.currency);
-        return (
-          currencyComparison ||
-          right.price.amount - left.price.amount ||
-          stableTieBreak(left, right)
-        );
-      });
+      sorted.sort(
+        (left, right) =>
+          compareDisplayPrices(left, right, sort, currency) || stableTieBreak(left, right),
+      );
       break;
     case "ending_soon":
       sorted.sort(
@@ -1100,10 +1088,16 @@ export async function runProviderSearch(
     }
   }
 
-  const selectedCandidates = sortListings(
-    Array.from(uniqueCandidates.values()).map((candidate) => candidate.listing),
-    query.sort,
-  )
+  const candidates = Array.from(uniqueCandidates.values(), (candidate) => candidate.listing);
+  const currency = query.currency || "USD";
+  // Resolve currency before the page cut. Keep provider originals for
+  // persistence, independent of the shopper's display currency.
+  const ranked =
+    (query.sort === "price_asc" || query.sort === "price_desc") &&
+    new Set(candidates.map((item) => item.price.currency)).size > 1
+      ? await applyDisplayCurrency(candidates, currency)
+      : candidates;
+  const selectedCandidates = sortListings(ranked, query.sort, currency)
     .slice(0, requestedPageSize)
     .map((listing) => {
       const dedupeKey = createListingDedupeKey(listing);
@@ -1112,7 +1106,7 @@ export async function runProviderSearch(
       return {
         dedupeKey,
         dedupeKeys: candidate?.dedupeKeys ?? createListingDedupeKeys(listing),
-        listing,
+        listing: candidate?.listing ?? listing,
         providerId: candidate?.providerId ?? listing.providerId,
       };
     });

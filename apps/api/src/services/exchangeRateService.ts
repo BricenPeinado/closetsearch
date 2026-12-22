@@ -288,6 +288,37 @@ export const exchangeRateService = new ExchangeRateService({
       : createReferenceRateProvider(),
 });
 
+// Keep unconverted prices in separate currency groups after all comparable
+// offers, even when sorting high to low. Never rank yen as if they were dollars.
+export function compareDisplayPrices(
+  left: Listing,
+  right: Listing,
+  direction: "price_asc" | "price_desc",
+  currency: string,
+) {
+  const target = normalizeCurrency(currency);
+  const price = (item: Listing) => {
+    const original = item.pricing?.original ?? item.price;
+    if (original.currency === target) return original;
+    const quote = [item.pricing?.display, item.pricing?.comparison].find(
+      (value) =>
+        value &&
+        value.currency === target &&
+        value.sourceCurrency === original.currency &&
+        (original.amountMinor === undefined || value.sourceAmountMinor === original.amountMinor),
+    );
+    return quote ?? original;
+  };
+  const a = price(left),
+    b = price(right);
+  if (a.currency !== b.currency) {
+    if (a.currency === target) return -1;
+    if (b.currency === target) return 1;
+    return a.currency.localeCompare(b.currency);
+  }
+  return direction === "price_asc" ? a.amount - b.amount : b.amount - a.amount;
+}
+
 export async function applyDisplayCurrency(
   listings: Listing[],
   displayCurrency: string | undefined,

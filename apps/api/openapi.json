@@ -802,6 +802,7 @@
           {
             "name": "currency",
             "in": "query",
+            "description": "Display currency and currency for any price filters. Defaults to USD for display. When sorting by price, offers without a conversion follow comparable offers in separate original currency groups.",
             "schema": {
               "type": "string",
               "minLength": 3,

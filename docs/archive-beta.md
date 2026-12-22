@@ -32,6 +32,9 @@ ports and run Chromium.
   Only currency codes are sent. Set `FX_ENABLED=false` to opt out. Failed
   lookups leave the original currency visible. Quotes are indicative daily
   reference rates, not checkout rates.
+  Price sorting applies conversions before selecting a page from the current
+  marketplace batches. Unconverted currencies follow in separate groups.
+  Listings and rates may change between requests.
 - Account research screens for active fixed-price listings at least 15% below
   the comparison median. Compare the same inferred model, color token,
   condition, tagged size and currency. Require four distinct other listings.

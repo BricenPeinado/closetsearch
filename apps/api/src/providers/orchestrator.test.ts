@@ -315,6 +315,52 @@ describe("runProviderSearch", () => {
     );
   });
 
+  it("uses sourced USD amounts before selecting a page and preserves original prices", async () => {
+    const jpy = { amount: 20000, currency: "JPY", amountMinor: 20000, fractionDigits: 0 };
+    const japanese: Listing = {
+      ...createListing("mock:jpy"),
+      price: jpy,
+      pricing: {
+        original: jpy,
+        display: {
+          amount: 130,
+          amountMinor: 13000,
+          currency: "USD",
+          fractionDigits: 2,
+          sourceCurrency: "JPY",
+          sourceAmountMinor: 20000,
+          exchangeRate: "0.0065",
+          exchangeRateSource: "fixture",
+          exchangeRateTimestamp: "2026-12-20T00:00:00Z",
+        },
+      },
+    };
+    const provider: Provider = {
+      id: "mock",
+      name: "Mock Closet",
+      async search() {
+        return {
+          providerId: "mock",
+          status: "success",
+          listings: [japanese, createListing("mock:usd")],
+          pagination: { page: 1, pageSize: 2, hasMore: false },
+        };
+      },
+    };
+    const runtime = createRuntime([{ mode: "mock", name: provider.name, provider }]);
+    const query: SearchQuery = { text: "boots", sort: "price_asc", pageSize: 1 };
+    const first = await runProviderSearch(query, runtime);
+    expect(first.listings.map((item) => item.id)).toEqual(["mock:usd"]);
+    expect(first.pagination.nextCursor).toBeDefined();
+    const second = await runProviderSearch(
+      { ...query, cursor: first.pagination.nextCursor },
+      runtime,
+    );
+    expect(second.listings[0].price).toEqual(jpy);
+    const reverse = await runProviderSearch({ ...query, sort: "price_desc" }, runtime);
+    expect(reverse.listings[0].id).toBe("mock:jpy");
+  });
+
   it("bounds long search URLs while remembering a partly consumed marketplace page", async () => {
     const stream: Provider = {
       id: "mock",

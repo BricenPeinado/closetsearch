@@ -8,24 +8,15 @@ import { rememberListings } from "./services/listingCatalogService.js";
 import { persistProviderListings } from "./services/providerListingPersistenceService.js";
 import { recordObservedListings } from "./services/priceSnapshotService.js";
 import { generateRiskSignal } from "./services/riskService.js";
-import { applyDisplayCurrency } from "./services/exchangeRateService.js";
+import { applyDisplayCurrency, compareDisplayPrices } from "./services/exchangeRateService.js";
 import { getMlRecommendationRuntime } from "./services/mlRecommendationRuntimeService.js";
 
-function getComparisonMoney(listing: Listing) {
-  return (
-    listing.pricing?.display ??
-    listing.pricing?.comparison ??
-    listing.pricing?.original ??
-    listing.price
-  );
-}
-
-export function sortListingsForSearch(listings: Listing[], sort: SearchQuery["sort"]) {
+export function sortListingsForSearch(
+  listings: Listing[],
+  sort: SearchQuery["sort"],
+  currency = "USD",
+) {
   const sorted = [...listings];
-  const comparisonCurrencies = new Set(
-    sorted.map((listing) => getComparisonMoney(listing).currency.toUpperCase()),
-  );
-  const canComparePrices = comparisonCurrencies.size <= 1;
   const timestamp = (listing: Listing) =>
     new Date(
       listing.lifecycle?.sourceUpdatedAt ?? listing.lifecycle?.listedAt ?? listing.fetchedAt,
@@ -49,22 +40,11 @@ export function sortListingsForSearch(listings: Listing[], sort: SearchQuery["so
 
   switch (sort) {
     case "price_asc":
-      if (canComparePrices) {
-        sorted.sort(
-          (left, right) =>
-            getComparisonMoney(left).amount - getComparisonMoney(right).amount ||
-            left.id.localeCompare(right.id),
-        );
-      }
-      break;
     case "price_desc":
-      if (canComparePrices) {
-        sorted.sort(
-          (left, right) =>
-            getComparisonMoney(right).amount - getComparisonMoney(left).amount ||
-            left.id.localeCompare(right.id),
-        );
-      }
+      sorted.sort(
+        (left, right) =>
+          compareDisplayPrices(left, right, sort, currency) || left.id.localeCompare(right.id),
+      );
       break;
     case "ending_soon":
       sorted.sort(
@@ -140,7 +120,7 @@ export async function searchListings(
           listings: displayListings,
           userId: "anonymous-search",
         }).listings
-      : sortListingsForSearch(displayListings, query.sort);
+      : sortListingsForSearch(displayListings, query.sort, query.currency || "USD");
 
   if (resolvePersistenceDriver() !== "postgres") {
     rememberListings(providerListings);

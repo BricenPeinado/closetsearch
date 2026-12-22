@@ -47,6 +47,24 @@ describe("search price sorting", () => {
     ]);
   });
 
+  it("groups unavailable currencies after the target currency in both directions", () => {
+    const items = [
+      createListing("foreign", 300, "JPY"),
+      createListing("cheap", 250, "USD"),
+      createListing("other", 399, "USD"),
+    ];
+    expect(sortListingsForSearch(items, "price_asc").map((item) => item.id)).toEqual([
+      "cheap",
+      "other",
+      "foreign",
+    ]);
+    expect(sortListingsForSearch(items, "price_desc").map((item) => item.id)).toEqual([
+      "other",
+      "cheap",
+      "foreign",
+    ]);
+  });
+
   it("uses converted display money when every listing shares the target currency", () => {
     const expensive = createListing("expensive", 100, "USD");
     const cheaper = createListing("cheaper", 20_000, "JPY");
@@ -78,7 +96,7 @@ describe("search price sorting", () => {
     };
 
     expect(
-      sortListingsForSearch([expensive, cheaper], "price_asc").map((listing) => listing.id),
+      sortListingsForSearch([expensive, cheaper], "price_asc", "EUR").map((listing) => listing.id),
     ).toEqual(["cheaper", "expensive"]);
   });
 });
