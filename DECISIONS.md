@@ -19,6 +19,11 @@ evidence after retrieving the cached batch, before selecting a page. Keep
 provider records intact and omit totals that include unrelated listings.
 This trades some recall for precision when brand metadata is missing.
 
+Resolve exact designer queries in the search bar before generating provider
+requests and pagination keys. This prevents short aliases such as IM from
+matching unrelated words such as denim. Keep the shopper's text in the URL
+and response. Longer item queries still use free text.
+
 Keep color and material evidence through normalization, search and pricing.
 In the comparison view, allow missing attributes but reject conflicts. For
 deal screening, separate unknown variants from known ones so unsupported

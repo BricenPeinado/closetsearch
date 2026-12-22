@@ -3,6 +3,21 @@ import type { SearchResponse } from "@closetsearch/shared";
 
 const api = "http://127.0.0.1:4400";
 
+test("the search bar resolves a designer alias instead of a substring in denim", async ({
+  page,
+}) => {
+  await page.route("https://**", (route) => route.abort());
+  await page.goto("/");
+  const input = page.locator("#global-search-input");
+  await input.fill("IM");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=IM/);
+  await expect(input).toHaveValue("IM");
+  const cards = page.locator(".listing-card__link");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Issey Miyake");
+});
+
 test("infinite browsing deduplicates overlaps and Back preserves the second page", async ({
   page,
 }) => {

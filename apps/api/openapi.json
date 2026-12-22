@@ -723,6 +723,7 @@
           {
             "name": "q",
             "in": "query",
+            "description": "A whole registered designer name, slug or alias scopes results to that label unless a different brand filter is supplied. Longer item queries stay free text. The response echoes the original query.",
             "schema": {
               "type": "string"
             }

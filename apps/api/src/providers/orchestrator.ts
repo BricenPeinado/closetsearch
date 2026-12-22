@@ -568,22 +568,24 @@ function stripPaginationQuery(query: SearchQuery): ProviderSearchRequest["query"
     const slugs = query.brandSlugs.map((value) => registeredBrand(value)?.slug ?? value);
     providerQuery.brandSlugs = [...new Set(slugs)];
   }
+  // A whole designer name or alias in the main search bar has the same
+  // scope as the Brand filter. Keep item queries and conflicting filters intact.
+  const exact = registeredBrand(query.text);
+  const labels = providerQuery.brandSlugs;
+  if (exact && (!labels?.length || (labels.length === 1 && labels[0] === exact.slug))) {
+    providerQuery.text = "";
+    providerQuery.brandSlugs = [exact.slug];
+  }
   return providerQuery;
 }
 
-// These adapters can search by text but cannot enforce canonical brand IDs.
-// Only translate a single maintained label. Other unsupported filters still
-// go through the capability checks, and raw provider results stay untouched.
-function localDesignerFilter(provider: Provider, query: ProviderSearchRequest["query"]) {
-  if (
-    !["ebay", "grailed"].includes(provider.id) ||
-    !provider.capabilities?.supportsSearch ||
-    provider.capabilities.supportsBrandFilter !== false ||
-    query.brandSlugs?.length !== 1
-  ) {
-    return;
-  }
-  return registeredBrand(query.brandSlugs[0]);
+// Other unsupported filters still go through the capability checks.
+function needsDesignerText(provider: Provider) {
+  return (
+    ["ebay", "grailed"].includes(provider.id) &&
+    provider.capabilities?.supportsSearch &&
+    provider.capabilities.supportsBrandFilter === false
+  );
 }
 
 function designerQuery(query: ProviderSearchRequest["query"], designer: Brand) {
@@ -916,10 +918,12 @@ async function collectProviderCandidates(
     };
   }
 
-  const designer = localDesignerFilter(registration.provider, query);
+  const designer =
+    query.brandSlugs?.length === 1 ? registeredBrand(query.brandSlugs[0]) : undefined;
+  const textFallback = designer && needsDesignerText(registration.provider);
   const providerQuery = adaptQueryForProvider(
     registration.provider,
-    designer ? designerQuery(query, designer) : query,
+    textFallback ? designerQuery(query, designer) : query,
   );
   const unsupportedFailure = supportsQuery(registration.provider, providerQuery, initialState);
 
@@ -974,7 +978,10 @@ async function collectProviderCandidates(
         : response.listings;
       summary.resultCount = listings.length;
       const totalCountReliable =
-        !designer && state.totalCountReliable !== false && droppedListings !== true;
+        !textFallback &&
+        listings.length === response.listings.length &&
+        state.totalCountReliable !== false &&
+        droppedListings !== true;
       const nextStateBase = {
         ...state,
         totalCount: totalCountReliable

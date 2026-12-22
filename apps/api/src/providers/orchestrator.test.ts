@@ -297,6 +297,56 @@ describe("runProviderSearch", () => {
     expect(queries).toHaveLength(3);
     await runProviderSearch({ text: "", brandSlugs: ["MMM"] }, runtime);
     expect(queries.at(-1)?.text).toBe("Maison Margiela");
+
+    const exact = await runProviderSearch({ text: "rick-owens", pageSize: 2 }, runtime);
+    expect(exact.listings.map((item) => item.id)).toEqual([id + ":title"]);
+    expect(queries.at(-1)).toMatchObject({ text: "Rick Owens" });
+    expect(queries.at(-1)?.brandSlugs).toBeUndefined();
+    const next = await runProviderSearch(
+      { text: "Rick Owens", cursor: exact.pagination.nextCursor },
+      runtime,
+    );
+    expect(next.listings.map((item) => item.id)).toEqual([id + ":label"]);
+    expect(next.pagination.hasMore).toBe(false);
+  });
+
+  it("checks native designer results and preserves explicit filters and item queries", async () => {
+    const queries: SearchQuery[] = [];
+    const provider: Provider = {
+      id: "mock",
+      name: "Mock Closet",
+      capabilities: { supportsBrandFilter: true, supportsSearch: true },
+      async search({ query }) {
+        queries.push(query);
+        const listings = [
+          { ...createListing("mock:1"), brand: resolveCanonicalBrand("CDG") },
+          {
+            ...createListing("mock:2"),
+            title: "CDG jacket",
+            brand: resolveCanonicalBrand("Gucci"),
+          },
+        ];
+        return {
+          providerId: "mock",
+          status: "success",
+          listings,
+          pagination: { page: 1, pageSize: 24, totalCount: 2, hasMore: false },
+        };
+      },
+    };
+    const runtime = createRuntime([{ mode: "mock", name: provider.name, provider }]);
+    for (const text of ["CDG", "comme des garcons", "コムデギャルソン"]) {
+      const result = await runProviderSearch({ text, sizes: ["M"] }, runtime);
+      expect(result.listings.map((item) => item.id)).toEqual(["mock:1"]);
+      expect(result.pagination.totalCount).toBeUndefined();
+    }
+    expect(queries).toEqual([{ text: "", brandSlugs: ["comme-des-garcons"], sizes: ["M"] }]);
+    await runProviderSearch({ text: "CDG jacket" }, runtime);
+    await runProviderSearch({ text: "CDG", brandSlugs: ["gucci"] }, runtime);
+    expect(queries.slice(1)).toEqual([
+      { text: "CDG jacket" },
+      { text: "CDG", brandSlugs: ["gucci"] },
+    ]);
   });
 
   it("returns a failure summary when a provider cannot support the requested query capability", async () => {

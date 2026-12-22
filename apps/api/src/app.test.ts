@@ -746,6 +746,19 @@ describe("handleRequest", () => {
     }
   });
 
+  it("resolves an exact designer search without changing the shopper's text", async () => {
+    for (const text of ["IM", "issey-miyake", "イッセイ ミヤケ"]) {
+      const response = await runRequest(
+        createRequest("GET", "/search?q=" + encodeURIComponent(text)),
+      );
+      const hits = JSON.parse(response.body) as SearchResponse;
+      expect(hits.query.text).toBe(text);
+      expect(hits.listings.map((item) => item.brand.slug)).toEqual(["issey-miyake"]);
+    }
+    const filtered = await runRequest(createRequest("GET", "/search?q=IM&brands=undercover"));
+    expect(JSON.parse(filtered.body).listings).toHaveLength(0);
+  });
+
   it("compares matching Balenciaga boots across sizes without counting high variants as the same piece", async () => {
     const s = await runRequest(createRequest("GET", "/search?q=Balenciaga"));
     const hits = JSON.parse(s.body) as SearchResponse;

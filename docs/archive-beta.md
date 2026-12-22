@@ -20,10 +20,12 @@ ports and run Chromium.
   also deduplicates against all loaded listings. Earlier overlap can reappear
   for clients that use the API directly. An unavailable remaining source
   pauses pagination for a manual retry instead of looping.
-- The Brand filter accepts directory names, aliases and slugs. For example,
-  Issey Miyake, IM and イッセイミヤケ resolve to the same label. General text
-  search stays separate. For a single registered designer on eBay or Grailed,
-  Closet Search checks the results of a text search locally. It trusts a
+- Enter a directory name, alias or slug in the search bar or Brand filter.
+  Issey Miyake, IM and イッセイミヤケ resolve to the same label. Only an exact
+  match in the search bar activates the filter. Item queries and explicit
+  filters for other designers stay intact. For a single registered designer,
+  Closet Search verifies returned listings, including results from native
+  brand filters. eBay and Grailed use a text query. Closet Search trusts a
   structured brand first. If the brand is missing, a designer prefix can
   supply evidence. A title alone cannot verify authenticity. The unfiltered
   marketplace total is hidden. Multiple labels and unsupported filters stay

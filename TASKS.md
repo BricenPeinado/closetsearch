@@ -3,6 +3,7 @@
 ## Archive discovery beta
 
 - [x] Resolve designer names and aliases in the Brand filter and verify single-label fallback against eBay and Grailed fixtures
+- [x] Resolve exact designer searches in the main search bar and check provider results against the requested label
 - [x] Compare likely model matches, separate variants, and filter by size
 - [x] Check catalog prices and availability on detail visits and handle removed listings
 - [x] Preserve provider color and material and separate pricing evidence for different variants
