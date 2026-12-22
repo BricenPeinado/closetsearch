@@ -26,8 +26,12 @@ comparisons cannot lift an asking-price or sold-price median.
 
 Photo search runs on the device and ranks only the loaded sample. This avoids
 storing private photos or paying for inference and limits coverage to readable
-thumbnails. Revisit catalogue indexing after image rights and retrieval
-benchmarks are available.
+thumbnails. Prefer partial results to a long scan on slow networks. Keep
+only ranked listing IDs, sample size and a limit flag alongside the search
+results in the tab's short-lived history cache. This lets shoppers return
+from a listing without keeping their photo, descriptors or similarity scores.
+Revisit catalogue indexing after image rights and retrieval benchmarks are
+available.
 
 ## Template
 

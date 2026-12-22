@@ -1,15 +1,26 @@
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import type { Listing } from "@closetsearch/shared";
-import { rankByImage, visualLimit } from "../visual-search";
+import { previousPhotoOrder, rememberPhotoOrder } from "../search-history-cache";
+import { applyPhotoOrder, rankByImage, visualLimit, type PhotoOrder } from "../visual-search";
+
+function comparisonMessage({ ids, total, limited }: PhotoOrder) {
+  const count = "Compared " + ids.length + " of " + total + " photos. ";
+  const limit = limited ? "Some photos hit the time or data limit. " : "";
+  return count + limit + "Closest colors and shapes appear first. Unchecked pieces follow.";
+}
 
 export function VisualSearch({
   listings,
+  resultsKey,
   children,
 }: {
   listings: Listing[];
+  resultsKey?: string;
   children: (rows: Listing[]) => ReactNode;
 }) {
-  const [scores, setScores] = useState<Map<string, number>>();
+  const [order, setOrder] = useState(() => {
+    if (resultsKey) return previousPhotoOrder(resultsKey);
+  });
   const [message, setMessage] = useState("");
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
@@ -17,7 +28,8 @@ export function VisualSearch({
   function clear() {
     request.current?.abort();
     request.current = null;
-    setScores(undefined);
+    setOrder(undefined);
+    if (resultsKey) rememberPhotoOrder(resultsKey);
     setBusy(false);
     setMessage("");
   }
@@ -30,16 +42,17 @@ export function VisualSearch({
     try {
       const matches = await rankByImage(file, listings, controller.signal);
       if (controller.signal.aborted) return;
-      setScores(matches.size ? matches : undefined);
-      setMessage(
-        matches.size
-          ? "Compared " +
-              matches.size +
-              " of " +
-              Math.min(visualLimit, listings.length) +
-              " photos. Closest colors and shapes appear first. Unchecked pieces follow."
-          : "No readable photos. This marketplace may restrict image access.",
-      );
+      if (matches.ids.length) {
+        setOrder(matches);
+        if (resultsKey) rememberPhotoOrder(resultsKey, matches);
+        setMessage("");
+      } else {
+        setMessage(
+          matches.limited
+            ? "Photo search reached its time or data limit. Try narrowing your search."
+            : "No readable photos. This marketplace may restrict image access.",
+        );
+      }
     } catch {
       if (!controller.signal.aborted)
         setMessage("Choose a readable JPG, PNG, WebP or AVIF under 8 MB.");
@@ -47,9 +60,7 @@ export function VisualSearch({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
-  const ranked = scores
-    ? [...listings].sort((a, b) => (scores.get(a.id) ?? Infinity) - (scores.get(b.id) ?? Infinity))
-    : listings;
+  const status = order ? comparisonMessage(order) : message;
   return (
     <>
       <details className="visual-search">
@@ -69,19 +80,19 @@ export function VisualSearch({
             if (file) void search(file);
           }}
         />
-        {message ? (
+        {status ? (
           <button type="button" className="secondary-button" onClick={clear}>
             {busy ? "Cancel" : "Clear photo search"}
           </button>
         ) : null}
-        <p role="status">{message}</p>
+        <p role="status">{status}</p>
       </details>
-      {scores ? (
+      {order ? (
         <button className="secondary-button" type="button" onClick={clear}>
           Restore original order
         </button>
       ) : null}
-      {children(ranked)}
+      {children(applyPhotoOrder(listings, order))}
     </>
   );
 }

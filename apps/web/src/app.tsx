@@ -2074,6 +2074,7 @@ function SearchResults({
   onRetry,
   onToggleLike,
   query,
+  resultsKey,
   state,
   summary,
   viewContextId,
@@ -2085,6 +2086,7 @@ function SearchResults({
   onRetry: () => void;
   onToggleLike: (listing: Listing, nextLiked: boolean) => Promise<void>;
   query: string;
+  resultsKey: string;
   state: SearchRequestState;
   summary: string;
   viewContextId: string;
@@ -2183,7 +2185,7 @@ function SearchResults({
           preview={response.providers.every((p) => p.providerId === "mock")}
         />
       ) : null}
-      <VisualSearch key={viewContextId} listings={response.listings}>
+      <VisualSearch key={resultsKey} resultsKey={resultsKey} listings={response.listings}>
         {(ranked) => (
           <ListingGrid
             engagement={{
@@ -2415,7 +2417,7 @@ function SearchRoutePage({
           ...response,
           listings: mergeUniqueListings(state.response!.listings, response.listings),
         };
-        rememberResults(resultsKey, merged);
+        rememberResults(resultsKey, merged, { append: true });
         setState({
           isLoadingMore: false,
           loadMoreErrorMessage: undefined,
@@ -2656,6 +2658,7 @@ function SearchRoutePage({
           onRetry={handleRetry}
           onToggleLike={handleToggleLike}
           query={query}
+          resultsKey={resultsKey}
           state={state}
           summary={describeSearch(values)}
           viewContextId={`search:${searchKey}`}

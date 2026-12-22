@@ -63,6 +63,15 @@ ports and run Chromium.
   It does not identify models, infer authenticity or index entire marketplaces.
   Requests omit credentials and skip unavailable or cross-origin-restricted
   photos. The user's reference photo is processed locally, never uploaded.
+  Each distinct thumbnail URL is requested once per scan. Four workers share
+  a 12-second fetch deadline and a 24 MiB budget for streamed image data.
+  Individual requests have a 4.5-second timeout and an 8 MiB size limit.
+  Some data may already be in flight when a limit is reached. Completed
+  matches appear first, followed by unchecked listings in their original order.
+  To check Back navigation, open a ranked search result and return within
+  five minutes. The same order should appear without another scan. Restore
+  the original order and repeat. The tab keeps at most four search visits
+  with up to 480 listings each. Reloading the tab discards the photo order.
 
 ## Live activation
 
