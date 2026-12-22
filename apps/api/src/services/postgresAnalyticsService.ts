@@ -17,11 +17,13 @@ import { findDeals } from "./dealService.js";
 interface SnapshotRow extends QueryResultRow {
   analytics_eligible: boolean;
   category: string | null;
+  color: string | null;
   condition: string | null;
   image_url: string | null;
   last_seen_at: Date | string;
   listing_type: string;
   market_status: string;
+  material: string | null;
   normalized_currency: string;
   normalized_price_minor: string | number | bigint;
   observation_id: string;
@@ -117,6 +119,8 @@ function mapSnapshot(row: SnapshotRow): PriceSnapshot | undefined {
   return {
     brand: row.provider_brand ?? "Unknown brand",
     category: row.category ?? undefined,
+    color: row.color ?? undefined,
+    material: row.material ?? undefined,
     condition: condition(row.condition),
     id: row.observation_id,
     imageUrl: row.image_url ?? undefined,
@@ -223,6 +227,8 @@ export class PostgresObservedAnalyticsService {
          l.source_listing_id,
          l.provider_brand,
          l.category,
+         l.color,
+         l.material,
          l.condition,
          l.size,
          l.listing_type,

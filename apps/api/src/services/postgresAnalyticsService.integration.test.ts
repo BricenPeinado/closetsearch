@@ -182,6 +182,39 @@ describe("PostgreSQL observed analytics", () => {
     );
   });
 
+  it("keeps different color and material variants out of sold comparisons", async () => {
+    const harness = await createPostgresTestHarness();
+    harnesses.push(harness);
+    const recent = new Date(Date.now() - 60_000);
+    const service = new PostgresObservedAnalyticsService(harness.dataPlane);
+    const insert = async (id: string, color: string, material: string) => {
+      const active = id === "candidate";
+      await harness.dataPlane.listings.upsertObservation({
+        ...observation(id, {
+          brand: "Maison Margiela",
+          category: "footwear",
+          marketStatus: active ? "active" : "sold",
+          priceMinor: active ? 20_000n : 40_000n,
+        }),
+        title: "Maison Margiela Tabi boots",
+        fetchedAt: recent,
+        observedAt: recent,
+        size: "42",
+        color,
+        material,
+      });
+    };
+    await insert("candidate", "Black", "Leather");
+    for (let i = 0; i < 3; i++) await insert("sale-" + i, "black", "leather");
+    await insert("other-color", "White", "Leather");
+    await insert("other-material", "Black", "Suede");
+    expect((await service.getUnderpricedSignals()).signals).toEqual([]);
+    await insert("fourth", "Black", "Leather");
+    expect((await service.getUnderpricedSignals()).signals).toMatchObject([
+      { basis: "confirmed_sold", comparableCount: 4, currentPrice: 200, observedMedianPrice: 400 },
+    ]);
+  });
+
   it("excludes listings whose current lifecycle is stale", async () => {
     const harness = await createPostgresTestHarness();
     harnesses.push(harness);

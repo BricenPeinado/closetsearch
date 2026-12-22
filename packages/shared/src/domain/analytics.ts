@@ -14,6 +14,8 @@ export interface PriceSnapshot {
   priceCurrency: string;
   normalizedPriceAmount: number;
   normalizedPriceCurrency: string;
+  color?: string;
+  material?: string;
   condition?: ListingCondition;
   size?: string;
   listingType: ListingType;

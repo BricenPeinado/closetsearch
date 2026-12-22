@@ -64,6 +64,8 @@ function mapPriceSnapshotRow(row: PriceSnapshotRow): PriceSnapshot {
     category: normalizeString(row.category),
     title: normalizeString(row.title),
     imageUrl: normalizeString(listing?.imageUrl),
+    color: normalizeString(listing?.color),
+    material: normalizeString(listing?.material),
     priceAmount: row.price_amount,
     priceCurrency: normalizeCurrency(row.price_currency),
     normalizedPriceAmount: row.normalized_price_amount,

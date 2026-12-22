@@ -34,6 +34,18 @@ it("recognizes aliases while rejecting generic titles", () => {
   );
   expect(pieceIdentity("Unknown brand", "Balenciaga style Alaska boots")).toBeUndefined();
 });
+it("rejects conflicting material and color variants across structured fields and titles", () => {
+  const title = "Alaska Boots";
+  const target = listing("target", 410, { title, material: "Leather", color: "Gray" });
+  const offers = pieceOffers(target, [
+    listing("suede", 50, { title: "Alaska Suede Boots Grey" }),
+    listing("white", 70, { title, color: "White" }),
+    listing("two-tone", 90, { title: "Alaska Boots Grey Black" }),
+    listing("match", 220, { title: "Grey Alaska Leather Boots" }),
+  ]);
+  expect(offers.map((offer) => offer.id)).toEqual(["match"]);
+});
+
 it("deduplicates, separates variants and sorts by verified USD amounts only", () => {
   const original = { currency: "JPY", amount: 45000, amountMinor: 45000 };
   const item = listing("a", 420);

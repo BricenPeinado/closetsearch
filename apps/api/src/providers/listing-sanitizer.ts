@@ -746,6 +746,8 @@ export function sanitizeProviderListing(value: unknown): Listing | null {
   const price = sanitizeMoney(value.price);
   const fetchedAt = sanitizeTimestamp(value.fetchedAt);
   const category = sanitizeOptionalString(value.category);
+  const color = sanitizeOptionalString(value.color);
+  const material = sanitizeOptionalString(value.material);
   const size = sanitizeOptionalString(value.size);
   const seller = value.seller === undefined ? undefined : sanitizeSeller(value.seller);
   const market = value.market === undefined ? undefined : sanitizeMarket(value.market);
@@ -796,6 +798,8 @@ export function sanitizeProviderListing(value: unknown): Listing | null {
     !isValidCondition(value.condition) ||
     !fetchedAt ||
     category === null ||
+    color === null ||
+    material === null ||
     size === null ||
     seller === null ||
     market === null ||
@@ -857,6 +861,8 @@ export function sanitizeProviderListing(value: unknown): Listing | null {
     price,
     pricing,
     category,
+    color,
+    material,
     size,
     condition: value.condition,
     listingType: value.listingType,

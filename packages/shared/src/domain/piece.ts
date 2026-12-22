@@ -16,11 +16,15 @@ const colors = new Set(
     " ",
   ),
 );
-const generic = new Set(
-  "leather cotton wool silk suede rubber nylon polyester canvas distressed oversized cropped long sleeve logo graphic cargo high low wide leg zip up lace winter snow quilted chunky classic basic sole platform slim fit straight double breasted padded bomber biker military puffer short hooded down".split(
+const materials = new Set(
+  "leather cotton wool silk suede rubber nylon polyester canvas".split(" "),
+);
+const generic = new Set([
+  ...materials,
+  ..."distressed oversized cropped long sleeve logo graphic cargo high low wide leg zip up lace winter snow quilted chunky classic basic sole platform slim fit straight double breasted padded bomber biker military puffer short hooded down".split(
     " ",
   ),
-);
+]);
 
 function words(text: string) {
   return (
@@ -40,7 +44,11 @@ function singular(token: string) {
 
 /** A conservative title fingerprint. A brand and garment type by themselves
  * are never evidence of the same model. Keep season and variant tokens. */
-export function pieceIdentity(brandName?: string, title?: string) {
+export function pieceIdentity(
+  brandName?: string,
+  title?: string,
+  attributes: Pick<Listing, "color" | "material"> = {},
+) {
   if (!title) return;
   let brand = resolveCanonicalBrand(brandName);
   // When search summaries omit brand aspects, use an unambiguous designer
@@ -75,8 +83,14 @@ export function pieceIdentity(brandName?: string, title?: string) {
   return {
     key: brand.slug + "|" + signature,
     query: [brand.name, ...model, ...kinds].join(" "),
-    color: tokens.find((t) => colors.has(t))?.replace("gray", "grey"),
+    color: normalized(attributes.color) ?? titleVariant(tokens, colors),
+    material: normalized(attributes.material) ?? titleVariant(tokens, materials),
   };
+}
+
+function titleVariant(tokens: string[], vocabulary: Set<string>) {
+  const values = tokens.filter((token) => vocabulary.has(token));
+  return normalized([...new Set(values)].sort().join(" "));
 }
 
 function normalized(value?: string) {
@@ -89,9 +103,9 @@ function normalized(value?: string) {
 }
 
 export function pieceOffers(target: Listing, candidates: Listing[]) {
-  const identity = pieceIdentity(target.brand.name, target.translatedTitle ?? target.title);
+  const title = target.translatedTitle ?? target.title;
+  const identity = pieceIdentity(target.brand.name, title, target);
   if (!identity) return [];
-  const color = normalized(target.color) ?? identity.color;
   const seen = new Set([
     target.id,
     target.sourceUrl,
@@ -114,16 +128,12 @@ export function pieceOffers(target: Listing, candidates: Listing[]) {
         !(item.price.amount > 0)
       )
         return false;
-      const other = pieceIdentity(item.brand.name, item.translatedTitle ?? item.title);
+      const other = pieceIdentity(item.brand.name, item.translatedTitle ?? item.title, item);
       if (other?.key !== identity.key) return false;
-      const otherColor = normalized(item.color) ?? other.color;
-      if (color && otherColor && color !== otherColor) return false;
-      if (
-        target.material &&
-        item.material &&
-        normalized(target.material) !== normalized(item.material)
-      )
+      if (identity.color && other.color && identity.color !== other.color) return false;
+      if (identity.material && other.material && identity.material !== other.material) {
         return false;
+      }
       seen.add(item.id);
       seen.add(sourceKey);
       seen.add(item.sourceUrl);

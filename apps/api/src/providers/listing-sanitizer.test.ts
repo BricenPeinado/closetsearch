@@ -29,6 +29,8 @@ describe("sanitizeProviderListing", () => {
       },
       sourceUrl: "https://www.ebay.com/itm/item-1",
       title: "Test jacket",
+      color: "  <b>Black</b>  ",
+      material: " Wool ",
       brand: {
         id: "brand:test",
         slug: "test",
@@ -130,6 +132,8 @@ describe("sanitizeProviderListing", () => {
     });
 
     expect(listing).toMatchObject({
+      color: "Black",
+      material: "Wool",
       price: {
         amountMinor: 10_000,
         currency: "USD",
@@ -155,6 +159,8 @@ describe("sanitizeProviderListing", () => {
       },
     });
     expect("rawPayload" in (listing as unknown as Record<string, unknown>)).toBe(false);
+    expect(sanitizeProviderListing({ ...listing, color: 123 })).toBeNull();
+    expect(sanitizeProviderListing({ ...listing, material: {} })).toBeNull();
   });
 
   it.each([

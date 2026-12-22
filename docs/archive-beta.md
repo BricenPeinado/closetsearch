@@ -34,7 +34,10 @@ ports and run Chromium.
   Titles are normalized for designer aliases, size tokens and garment plurals.
   Match keys retain model and variant terms. Listings may differ in fit,
   condition and unreported details. Review the source. Auction bids, known
-  stale records, duplicate source identities and conflicting colors are excluded.
+  stale records, duplicate source identities and conflicting colors or materials
+  are excluded. Structured color and material take priority. When a field is
+  missing, recognized words in the title can supply evidence. Unknown variants
+  remain possible matches in the shopping view.
 - Price comparisons use item asks before shipping, duties, taxes or proxy fees.
   Supported non-USD prices can use [ECB rates via Frankfurter](https://frankfurter.dev/).
   Only currency codes are sent. Set `FX_ENABLED=false` to opt out. Failed
@@ -44,8 +47,9 @@ ports and run Chromium.
   marketplace batches. Unconverted currencies follow in separate groups.
   Listings and rates may change between requests.
 - Account research screens for active fixed-price listings at least 15% below
-  the comparison median. Compare the same inferred model, color token,
-  condition, tagged size and currency. Require four distinct other listings.
+  the comparison median. Compare the same inferred model, color, material,
+  condition, tagged size and currency. A missing attribute cannot match a known
+  one for a deal estimate. Require four distinct other listings.
   Prefer recent confirmed sales (90 days). If one to three sales exist,
   withhold the deal. With no sales, show a separately labeled comparison to
   other asks from the past seven days. Recheck source availability. Price gaps

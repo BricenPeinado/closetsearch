@@ -45,11 +45,12 @@ export function findDeals(
       !/^[A-Z]{3}$/.test(row.normalizedPriceCurrency)
     )
       continue;
-    const model = pieceIdentity(row.brand, row.title);
+    const model = pieceIdentity(row.brand, row.title, row);
     if (!model) continue;
     const key = JSON.stringify([
       model.key,
       model.color,
+      model.material,
       row.condition,
       row.size?.toLowerCase().trim(),
       row.normalizedPriceCurrency,

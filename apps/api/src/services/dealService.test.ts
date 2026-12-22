@@ -48,6 +48,16 @@ describe("free deal discovery", () => {
     });
     expect(findDeals([...active, ...sold.slice(0, 3)], now)).toEqual([]);
   });
+  it("requires matching variant evidence before counting a price toward the median", () => {
+    const title = "Balenciaga Alaska Snow Boots";
+    const candidate = row(200, { title, color: "Black", material: "leather" });
+    const peers = prices.map((price) => row(price, { title: title + " Black Leather" }));
+    expect(findDeals([candidate, ...peers], now)).toHaveLength(1);
+    for (const variant of [{ color: "White" }, { material: "Suede" }, { material: undefined }]) {
+      expect(findDeals([{ ...candidate, ...variant }, ...peers], now)).toEqual([]);
+    }
+  });
+
   it("rejects other models, mismatched sizes, conditions, currencies, stale offers, auctions and mock inventory", () => {
     const inputs: Partial<PriceSnapshot>[] = [
       { title: "Balenciaga Alaska High Boots" },

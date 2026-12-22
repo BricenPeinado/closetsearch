@@ -106,6 +106,8 @@ describe("createEbayProvider", () => {
       },
       category: "Coats, Jackets & Vests",
       size: "L",
+      color: "Indigo",
+      material: "Cotton",
       condition: "excellent",
       listingType: "buy_now",
       lifecycle: {

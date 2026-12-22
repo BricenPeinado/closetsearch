@@ -82,6 +82,15 @@ describe("priceSnapshotService", () => {
     expect(amounts).toEqual([150.49, 150.99]);
   });
 
+  it("retains color and material when a same-price update corrects an attribute", () => {
+    const listing = createListing({ id: "grailed:variant" });
+    recordObservedListings([{ ...listing, color: "Black", material: "Wool" }]);
+    recordObservedListings([{ ...listing, color: "Grey", material: "Cotton" }]);
+    const snapshots = getLatestObservedPriceSnapshots();
+    expect(snapshots).toMatchObject([{ color: "Grey", material: "Cotton" }]);
+    expect(getObservedPriceSnapshots()).toHaveLength(1);
+  });
+
   it("records new listing observations", () => {
     recordObservedListings([
       createListing({

@@ -351,6 +351,8 @@ export function normalizeEbayItemSummary(
     },
     category: category || undefined,
     size: toTrimmedString(findAspect(raw.localizedAspects, "Size")) || undefined,
+    color: toTrimmedString(findAspect(raw.localizedAspects, "Color")) || undefined,
+    material: toTrimmedString(findAspect(raw.localizedAspects, "Material")) || undefined,
     condition: normalizeCondition(raw.condition),
     listingType,
     auction:

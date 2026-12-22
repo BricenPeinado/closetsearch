@@ -19,6 +19,11 @@ evidence after retrieving the cached batch, before selecting a page. Keep
 provider records intact and omit totals that include unrelated listings.
 This trades some recall for precision when brand metadata is missing.
 
+Keep color and material evidence through normalization, search and pricing.
+In the comparison view, allow missing attributes but reject conflicts. For
+deal screening, separate unknown variants from known ones so unsupported
+comparisons cannot lift an asking-price or sold-price median.
+
 Photo search runs on the device and ranks only the loaded sample. This avoids
 storing private photos or paying for inference and limits coverage to readable
 thumbnails. Revisit catalogue indexing after image rights and retrieval
