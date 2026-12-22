@@ -24,12 +24,17 @@ import {
 
 export const PROVIDER_SEARCH_CACHE_TTL_MS = 15_000;
 export const PROVIDER_SEARCH_CACHE_STALE_MS = 60_000;
-const cursorVersion = 1;
+const cursorVersion = 2;
+// Keep overlap protection bounded even after thousands of results. A partially
+// consumed marketplace page tracks its own positions until that page advances.
+const recentKeyLimit = 96;
+const maxCacheBatches = 256;
 const defaultRequestedPageSize = 24;
 const maxProviderBatchAdvances = 8;
 const locallyAppliedSortModes = new Set(["ending_soon", "popularity", "recommended"]);
 
 interface ProviderCursorState {
+  consumed?: string;
   cursor?: string;
   exhausted?: boolean;
   page?: number;
@@ -48,6 +53,7 @@ interface SearchCursorPayload {
 }
 
 interface ProviderCandidatePage {
+  batchKeys: { dedupeKey: string; dedupeKeys: string[] }[];
   availableListings: Array<{
     dedupeKey: string;
     dedupeKeys: string[];
@@ -80,6 +86,17 @@ export interface ProviderSearchExecution {
 }
 
 const providerSearchCache = new Map<string, CachedProviderBatch>();
+
+export function providerSearchUnavailable(result: ProviderSearchExecution) {
+  // An exhausted provider can report success while every remaining provider
+  // fails. Return a retryable error instead of endlessly auto-fetching empties.
+  return (
+    result.listings.length === 0 &&
+    result.failures.length > 0 &&
+    (result.pagination.hasMore ||
+      result.providers.every((provider) => provider.status === "failure"))
+  );
+}
 
 function createFailure(
   providerId: string,
@@ -543,6 +560,10 @@ function getCachedProviderBatch(cacheKey: string) {
 }
 
 function setCachedProviderBatch(cacheKey: string, value: ProviderSearchResult) {
+  providerSearchCache.delete(cacheKey);
+  if (providerSearchCache.size >= maxCacheBatches) {
+    providerSearchCache.delete(providerSearchCache.keys().next().value!);
+  }
   providerSearchCache.set(cacheKey, {
     expiresAt: Date.now() + PROVIDER_SEARCH_CACHE_TTL_MS,
     staleUntil: Date.now() + PROVIDER_SEARCH_CACHE_TTL_MS + PROVIDER_SEARCH_CACHE_STALE_MS,
@@ -560,7 +581,7 @@ function createQueryKey(
   requestedPageSize: number,
   activeProviders: ActiveProviderRegistration[],
 ) {
-  return stableSerialize({
+  const identity = stableSerialize({
     providers: activeProviders.map((registration) => ({
       id: registration.provider.id,
       mode: registration.mode,
@@ -569,6 +590,7 @@ function createQueryKey(
     query,
     requestedPageSize,
   });
+  return createHash("sha256").update(identity).digest("base64url");
 }
 
 function encodeCursor(payload: SearchCursorPayload) {
@@ -576,7 +598,7 @@ function encodeCursor(payload: SearchCursorPayload) {
 }
 
 function decodeCursor(cursor: string | undefined): SearchCursorPayload | null {
-  if (!cursor) {
+  if (!cursor || cursor.length > 16384) {
     return null;
   }
 
@@ -589,9 +611,29 @@ function decodeCursor(cursor: string | undefined): SearchCursorPayload | null {
       parsedValue.version !== cursorVersion ||
       typeof parsedValue.queryKey !== "string" ||
       !Array.isArray(parsedValue.providers) ||
+      parsedValue.providers.length > 5 ||
+      parsedValue.providers.some(
+        (state) =>
+          !state ||
+          typeof state.providerId !== "string" ||
+          (state.consumed !== undefined &&
+            (typeof state.consumed !== "string" ||
+              !/^(?:[\w-]{16}){0,48}$/.test(state.consumed))) ||
+          (state.page !== undefined && (!Number.isSafeInteger(state.page) || state.page < 1)) ||
+          (state.cursor !== undefined && typeof state.cursor !== "string") ||
+          (state.exhausted !== undefined && typeof state.exhausted !== "boolean") ||
+          (state.totalCount !== undefined &&
+            (!Number.isSafeInteger(state.totalCount) || state.totalCount < 0)) ||
+          (state.totalCountReliable !== undefined && typeof state.totalCountReliable !== "boolean"),
+      ) ||
       !Array.isArray(parsedValue.seenKeys) ||
-      typeof parsedValue.page !== "number" ||
-      typeof parsedValue.pageSize !== "number"
+      parsedValue.seenKeys.length > recentKeyLimit ||
+      parsedValue.seenKeys.some((key) => typeof key !== "string" || !/^[\w-]{16}$/.test(key)) ||
+      !Number.isSafeInteger(parsedValue.page) ||
+      parsedValue.page < 1 ||
+      !Number.isSafeInteger(parsedValue.pageSize) ||
+      parsedValue.pageSize < 1 ||
+      parsedValue.pageSize > 48
     ) {
       return null;
     }
@@ -682,6 +724,7 @@ function mergeProviderState(
   if (previousState) {
     return {
       providerId: registration.provider.id,
+      consumed: previousState.consumed,
       cursor: previousState.cursor,
       exhausted: previousState.exhausted,
       page: previousState.page,
@@ -902,21 +945,23 @@ async function collectProviderCandidates(
           : undefined,
         totalCountReliable,
       };
-      const availableListings = response.listings
-        .map((listing) => {
-          const dedupeKeys = createListingDedupeKeys(listing);
-          return {
-            dedupeKey: dedupeKeys[0] ?? createListingDedupeKey(listing),
-            dedupeKeys,
-            listing,
-            providerId: registration.provider.id,
-          };
-        })
-        .filter((candidate) => !candidate.dedupeKeys.some((key) => seenKeys.has(key)));
+      const batchKeys = response.listings.map((listing) => {
+        const dedupeKeys = createListingDedupeKeys(listing);
+        return {
+          dedupeKey: dedupeKeys[0] ?? createListingDedupeKey(listing),
+          dedupeKeys,
+          listing,
+          providerId: registration.provider.id,
+        };
+      });
+      const availableListings = batchKeys.filter(
+        (candidate) => !candidate.dedupeKeys.some((key) => seenKeys.has(key)),
+      );
 
       if (availableListings.length > 0) {
         return {
           candidatePage: {
+            batchKeys,
             availableListings,
             pagination: response.pagination,
             state: nextStateBase,
@@ -993,6 +1038,9 @@ export async function runProviderSearch(
   const cursorState = decodedCursor?.queryKey === queryKey ? decodedCursor : null;
   const currentPage = cursorState?.page ?? query.page ?? 1;
   const seenKeys = new Set(cursorState?.seenKeys ?? []);
+  for (const state of cursorState?.providers ?? []) {
+    for (const key of state.consumed?.match(/.{16}/g) ?? []) seenKeys.add(key);
+  }
   const providers = runtime.preflightFailures.map(createFailureSummary);
   const failures: ProviderFailure[] = runtime.preflightFailures.map(({ failure }) => failure);
   const collectionResults = await Promise.all(
@@ -1085,7 +1133,15 @@ export async function runProviderSearch(
     );
 
     if (hasRemainingUnseenListings) {
-      nextProviderStates.set(providerId, candidatePage.state);
+      const consumed = new Set(
+        candidatePage.batchKeys
+          .filter((candidate) => candidate.dedupeKeys.some((key) => seenKeys.has(key)))
+          .map((candidate) => candidate.dedupeKey),
+      );
+      nextProviderStates.set(providerId, {
+        ...candidatePage.state,
+        consumed: [...consumed].slice(-48).join("") || undefined,
+      });
       continue;
     }
 
@@ -1122,7 +1178,10 @@ export async function runProviderSearch(
             pageSize: requestedPageSize,
             providers: normalizedProviderStates,
             queryKey,
-            seenKeys: Array.from(seenKeys),
+            seenKeys: [
+              ...(cursorState?.seenKeys ?? []),
+              ...selectedCandidates.flatMap((candidate) => candidate.dedupeKeys),
+            ].slice(-recentKeyLimit),
             version: cursorVersion,
           })
         : undefined,

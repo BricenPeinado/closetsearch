@@ -235,6 +235,7 @@ jobs:
           while IFS= read -r image; do
             test -n "$image" || continue
             docker image inspect "$image" >/dev/null
+            echo "Scanning $image"
             "$GRYPE_COMMAND" "$image" --fail-on high --output table
             scan_count=$((scan_count + 1))
           done < <(docker compose --env-file .env.compose.example config --images | sort --unique)
@@ -256,6 +257,8 @@ jobs:
             fi
             sleep 2
           done
+          curl --fail --silent --head http://127.0.0.1:8080/search |
+            grep --ignore-case '^content-security-policy:'
           curl --fail --silent \
             --header "Authorization: Bearer local-compose-operations-token-change-before-production" \
             http://127.0.0.1:4000/providers/health |

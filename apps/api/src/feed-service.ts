@@ -2,7 +2,7 @@ import type { FeedQuery, FeedResponse, Listing, SearchQuery } from "@closetsearc
 import { ApiError } from "./api-error.js";
 import { getLikedListingsByUserId } from "./like-service.js";
 import type { ProviderRuntime } from "./providers/registry.js";
-import { runProviderSearch } from "./providers/orchestrator.js";
+import { runProviderSearch, providerSearchUnavailable } from "./providers/orchestrator.js";
 import { getSavedFiltersByUserId } from "./saved-filter-service.js";
 import { getSavedSearchesByUserId } from "./saved-search-service.js";
 import { getUserById } from "./user-service.js";
@@ -92,17 +92,6 @@ async function loadPersonalizationInputs(userId: string) {
   };
 }
 
-function shouldThrowProviderUnavailable(
-  providers: Array<{ status: "success" | "failure" }>,
-  listings: Listing[],
-) {
-  return (
-    listings.length === 0 &&
-    providers.length > 0 &&
-    providers.every((provider) => provider.status === "failure")
-  );
-}
-
 export async function getFeed(query: FeedQuery, runtime: ProviderRuntime): Promise<FeedResponse> {
   const execution = await runProviderSearch(
     {
@@ -116,7 +105,7 @@ export async function getFeed(query: FeedQuery, runtime: ProviderRuntime): Promi
     runtime,
   );
 
-  if (shouldThrowProviderUnavailable(execution.providers, execution.listings)) {
+  if (providerSearchUnavailable(execution)) {
     throw new ApiError(502, "feed_unavailable", "The feed could not be loaded right now.");
   }
 

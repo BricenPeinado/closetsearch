@@ -104,7 +104,10 @@ x-notification-environment: &notification-environment
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: ${CLOSETSEARCH_POSTGRES_IMAGE:-closetsearch-postgres:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-closetsearch}
@@ -207,7 +210,10 @@ services:
     stop_grace_period: 10s
 
   backup:
-    image: postgres:17-alpine
+    image: ${CLOSETSEARCH_POSTGRES_IMAGE:-closetsearch-postgres:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
     profiles: ["operations"]
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-closetsearch}:${POSTGRES_PASSWORD:-local-compose-password-change-me}@postgres:5432/${POSTGRES_DB:-closetsearch}

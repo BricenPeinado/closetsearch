@@ -15,6 +15,11 @@ ports and run Chromium.
 - Search and feed use the existing provider runtime, source cursors and filters.
   A disabled provider contributes no inventory. Direct marketplace links pass
   search text when clicked. Additional filters are local to Closet Search.
+  The search cursor holds a rolling window of 96 duplicate keys and tracks
+  consumed items separately on unfinished marketplace pages. The browser
+  also deduplicates against all loaded listings. Earlier overlap can reappear
+  for clients that use the API directly. An unavailable remaining source
+  pauses pagination for a manual retry instead of looping.
 - Comparisons request up to 48 candidate listings in a targeted search.
   Titles are normalized for designer aliases, size tokens and garment plurals.
   Match keys retain model and variant terms. Listings may differ in fit,

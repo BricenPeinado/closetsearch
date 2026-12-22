@@ -3,7 +3,7 @@ import { ApiError } from "./api-error.js";
 import { resolvePersistenceDriver } from "./db/persistence-driver.js";
 import { logWarn } from "./logger.js";
 import type { ProviderRuntime } from "./providers/registry.js";
-import { runProviderSearch } from "./providers/orchestrator.js";
+import { runProviderSearch, providerSearchUnavailable } from "./providers/orchestrator.js";
 import { rememberListings } from "./services/listingCatalogService.js";
 import { persistProviderListings } from "./services/providerListingPersistenceService.js";
 import { recordObservedListings } from "./services/priceSnapshotService.js";
@@ -118,24 +118,13 @@ function rememberAnalyticsListings(listings: Listing[]) {
   }
 }
 
-function shouldThrowProviderUnavailable(
-  providers: Array<{ status: "success" | "failure" }>,
-  listings: Listing[],
-) {
-  return (
-    listings.length === 0 &&
-    providers.length > 0 &&
-    providers.every((provider) => provider.status === "failure")
-  );
-}
-
 export async function searchListings(
   query: SearchQuery,
   runtime: ProviderRuntime,
 ): Promise<SearchResponse> {
   const execution = await runProviderSearch(query, runtime);
 
-  if (shouldThrowProviderUnavailable(execution.providers, execution.listings)) {
+  if (providerSearchUnavailable(execution)) {
     throw new ApiError(
       502,
       "search_unavailable",

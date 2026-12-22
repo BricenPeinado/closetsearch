@@ -6,7 +6,11 @@ import type {
 import type { Listing, SearchQuery } from "@closetsearch/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderMetrics, resetMetrics } from "../metrics.js";
-import { resetProviderSearchCache, runProviderSearch } from "./orchestrator.js";
+import {
+  resetProviderSearchCache,
+  runProviderSearch,
+  providerSearchUnavailable,
+} from "./orchestrator.js";
 import type { ProviderRuntime } from "./registry.js";
 import { loadProviderRuntimeConfig } from "./runtime-config.js";
 
@@ -309,6 +313,94 @@ describe("runProviderSearch", () => {
     expect(renderMetrics()).toContain(
       'closetsearch_provider_cache_total{provider="mock",status="fresh"} 1',
     );
+  });
+
+  it("bounds long search URLs while remembering a partly consumed marketplace page", async () => {
+    const stream: Provider = {
+      id: "mock",
+      name: "Mock Closet",
+      async search({ pagination }) {
+        const page = pagination?.page ?? 1;
+        return {
+          providerId: "mock",
+          status: "success",
+          listings: Array.from({ length: page === 1 ? 23 : 24 }, (_, index) =>
+            createListing("mock:" + page + "-" + index),
+          ),
+          pagination: { page, pageSize: 24, hasMore: page < 50, nextPage: page + 1 },
+        };
+      },
+    };
+    const small: Provider = {
+      id: "ebay",
+      name: "eBay",
+      async search() {
+        return {
+          providerId: "ebay",
+          status: "success",
+          listings: [10, 999].map((amount) => ({
+            ...createListing("ebay:" + amount),
+            providerId: "ebay",
+            source: { id: "ebay", name: "eBay" },
+            sourceUrl: "https://www.ebay.com/itm/" + amount,
+            imageUrl: "https://i.ebayimg.com/image/" + amount + ".jpg",
+            price: { amount, currency: "USD" },
+          })),
+          pagination: { page: 1, pageSize: 24, hasMore: false },
+        };
+      },
+    };
+    const runtime = createRuntime([
+      { mode: "mock", name: stream.name, provider: stream },
+      { mode: "real", name: small.name, provider: small },
+    ]);
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 1; page <= 51; page++) {
+      const response = await runProviderSearch(
+        { text: "boots", sort: "price_asc", pageSize: 24, cursor },
+        runtime,
+      );
+      expect(response.pagination.page).toBe(page);
+      ids.push(...response.listings.map((item) => item.id));
+      cursor = response.pagination.nextCursor;
+      expect(cursor?.length ?? 0).toBeLessThan(3600);
+      if (!cursor) break;
+    }
+    expect(cursor).toBeUndefined();
+    expect(ids).toHaveLength(1201);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.at(0)).toBe("ebay:10");
+    expect(ids.at(-1)).toBe("ebay:999");
+  });
+
+  it("stops auto-loading when only the unavailable source has pages left", async () => {
+    const good: Provider = {
+      id: "mock",
+      name: "Mock Closet",
+      async search() {
+        return { providerId: "mock", status: "success", listings: [createListing("mock:last")] };
+      },
+    };
+    const bad: Provider = {
+      id: "offline",
+      name: "Unavailable",
+      async search() {
+        throw new Error("Unavailable");
+      },
+    };
+    const runtime = createRuntime([
+      { mode: "mock", name: good.name, provider: good },
+      { mode: "real", name: bad.name, provider: bad },
+    ]);
+    const first = await runProviderSearch({ text: "boots" }, runtime);
+    expect(providerSearchUnavailable(first)).toBe(false);
+    expect(first.pagination.nextCursor).toBeDefined();
+    const second = await runProviderSearch(
+      { text: "boots", cursor: first.pagination.nextCursor },
+      runtime,
+    );
+    expect(providerSearchUnavailable(second)).toBe(true);
   });
 
   it("does not crash when a provider omits pagination metadata", async () => {

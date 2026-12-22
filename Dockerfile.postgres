@@ -1,0 +1,14 @@
+FROM postgres:17-alpine
+
+# Keep PostgreSQL 17 and its volume layout. Use Alpine's maintained helper
+# for the upstream entrypoint's root-to-postgres privilege drop.
+RUN set -eux; \
+    apk upgrade --no-cache; \
+    apk add --no-cache su-exec; \
+    if command -v gosu >/dev/null; then \
+      entrypoint="$(command -v docker-entrypoint.sh)"; \
+      grep -q 'exec gosu postgres ' "$entrypoint"; \
+      sed -i 's/exec gosu postgres /exec su-exec postgres /g' "$entrypoint"; \
+      rm "$(command -v gosu)"; \
+    fi; \
+    test "$(su-exec postgres id -un)" = postgres
