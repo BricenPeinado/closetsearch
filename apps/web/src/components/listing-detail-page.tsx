@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Listing } from "@closetsearch/shared";
+import { readTaggedSize, type Listing } from "@closetsearch/shared";
 import { Link, useParams } from "react-router-dom";
 import { ApiClientError, fetchJson } from "../api-client";
 import { isListingEngagementEligible, recordEngagementEvent } from "../engagement-client";
@@ -145,6 +145,7 @@ function ListingDetail({
   const titleIsJapanese =
     containsJapaneseText(originalTitle) || listing.originalLanguage?.toLowerCase().startsWith("ja");
   const displayTitle = translatedTitle ?? listing.title;
+  const taggedSize = readTaggedSize(displayTitle, listing.size);
   const originalDescription = listing.originalDescription ?? listing.description;
   const translatedDescription =
     listing.translatedDescription && listing.translatedDescription !== originalDescription
@@ -320,7 +321,16 @@ function ListingDetail({
 
           <dl className="listing-detail__metadata">
             <MetadataItem label="Condition" value={listing.condition ?? "Not supplied"} />
-            <MetadataItem label="Size" value={listing.size ?? "Not supplied"} />
+            <MetadataItem
+              label="Size"
+              value={
+                taggedSize.conflict
+                  ? "Check seller’s measurements"
+                  : taggedSize.label
+                    ? taggedSize.label + (listing.size ? "" : " (from title)")
+                    : "Not supplied"
+              }
+            />
             <MetadataItem label="Category" value={listing.category ?? "Not supplied"} />
             <MetadataItem
               label="Freshness"

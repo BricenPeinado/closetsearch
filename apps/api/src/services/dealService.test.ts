@@ -62,6 +62,32 @@ describe("free deal discovery", () => {
     }
   });
 
+  it("keeps title-only sizes and incompatible sizing systems out of a sale median", () => {
+    const title = "Balenciaga Alaska Boots";
+    const target = row(200, { title: title + " EU 42", size: undefined });
+    const peers = prices.map((p) =>
+      row(p, {
+        marketStatus: "sold",
+        title: title + " EU42",
+        size: undefined,
+      }),
+    );
+    for (const variant of ["EU 41", "US 42", "Size 42", "EU 42 US 9", ""]) {
+      const mixed = [...peers.slice(0, 3), { ...peers[3], title: title + " " + variant }];
+      expect(findDeals([target, ...mixed], now)).toEqual([]);
+    }
+    expect(findDeals([{ ...target, size: "44" }, ...peers], now)).toEqual([]);
+    const corrected = { ...peers[3], size: "42 EU", title };
+    expect(findDeals([target, ...peers.slice(0, 3), corrected], now)).toMatchObject([
+      {
+        comparableCount: 4,
+        basis: "confirmed_sold",
+        observedMedianPrice: 475,
+        comparisonScope: "Model, condition, size EU 42",
+      },
+    ]);
+  });
+
   it("rejects other models, mismatched sizes, conditions, currencies, stale offers, auctions and mock inventory", () => {
     const inputs: Partial<PriceSnapshot>[] = [
       { title: "Balenciaga Alaska High Boots" },

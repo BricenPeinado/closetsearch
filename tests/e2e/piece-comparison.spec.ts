@@ -14,7 +14,7 @@ test("brand search → model offers → same tagged size → another detail", as
   const panel = page.getByRole("region", { name: "Compare prices" });
   await expect(panel.locator("li")).toHaveCount(2);
   await expect(panel.locator("li").first()).toContainText("310");
-  await panel.getByRole("button", { name: "Size 42 only" }).click();
+  await panel.getByRole("button", { name: "Size EU 42 only" }).click();
   await expect(panel.locator("li")).toHaveCount(1);
   await expect(panel).toContainText("345");
   await page.getByText("Estimate resale proceeds", { exact: true }).click();
@@ -52,12 +52,17 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
     };
   }
   const target = fixture(0, "ebay", "eBay");
+  target.size = undefined;
   await page.route(api + "/listings/" + encodeURIComponent(target.id), (route) =>
     route.fulfill({ json: { listing: target } }),
   );
   const first = fixture(1, "grailed", "Grailed");
+  first.size = undefined;
   const differentSize = fixture(2, "depop", "Depop");
+  differentSize.size = "42";
+  differentSize.title = "Balenciaga Alaska Snow Boots Black US 42";
   const japan = fixture(1, "mercari-jp", "Mercari Japan");
+  japan.size = "42 EU";
   japan.price = { amount: 45000, amountMinor: 45000, currency: "JPY", fractionDigits: 0 };
   japan.pricing = {
     original: japan.price,
@@ -99,9 +104,12 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
   await page.goto("/search?q=Balenciaga");
   await page.locator(".listing-card__link").first().click();
   const panel = page.getByRole("region", { name: "Compare prices" });
-  await panel.getByRole("button", { name: "Size 42 only" }).click();
+  await expect(page.getByText("EU 42 (from title)", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Size EU 42 only" }).click();
   const offers = panel.locator("li");
   await expect(offers).toHaveCount(1);
+  await expect(offers.first()).toContainText("Size EU 42");
+  await expect(panel).not.toContainText("Depop");
   await panel.getByRole("button", { name: "Check more listings" }).click();
   await expect(panel.getByRole("alert")).toBeVisible();
   await expect(offers.first()).toContainText("Grailed");

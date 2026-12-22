@@ -6,6 +6,7 @@ import {
 import { getMinimumComparableSampleSize } from "./marketRangeService.js";
 
 interface Segment {
+  size?: string;
   sold: PriceSnapshot[];
   active: PriceSnapshot[];
 }
@@ -46,22 +47,22 @@ export function findDeals(
     )
       continue;
     const model = pieceIdentity(row.brand, row.title, row);
-    if (!model) continue;
+    if (!model || model.sizeConflict) continue;
     const key = JSON.stringify([
       model.key,
       model.color,
       model.material,
       row.condition,
-      row.size?.toLowerCase().trim(),
+      model.taggedSize,
       row.normalizedPriceCurrency,
     ]);
-    const segment = groups.get(key) ?? { active: [], sold: [] };
+    const segment = groups.get(key) ?? { active: [], sold: [], size: model.taggedSize };
     segment[row.marketStatus].push(row);
     groups.set(key, segment);
   }
   const deals: UnderpricedListingSignal[] = [];
   const threshold = getMinimumComparableSampleSize();
-  for (const { active, sold } of groups.values()) {
+  for (const { active, sold, size } of groups.values()) {
     const useSold = sold.length >= threshold;
     // A small set of actual sales should never be masked by optimistic asking prices.
     if (!useSold && (sold.length || active.length <= threshold)) continue;
@@ -89,8 +90,7 @@ export function findDeals(
         currentPrice: price,
         currentCurrency: item.normalizedPriceCurrency,
         comparableCount: n,
-        comparisonScope:
-          "Model, condition" + (item.size ? ", size " + item.size : " (size unknown)"),
+        comparisonScope: "Model, condition" + (size ? ", size " + size : " (size unknown)"),
         basis,
         label: discount + "% below " + (useSold ? "sold" : "asking") + " median",
         observedCurrency: item.normalizedPriceCurrency,

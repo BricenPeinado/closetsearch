@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   pieceIdentity,
   pieceOffers,
+  readTaggedSize,
   usdCents,
   usdPrice,
   type Listing,
@@ -14,7 +15,11 @@ import { formatMoney } from "../product-formatting";
 import { ListingPhoto } from "./listing-photo";
 
 export function PieceComparison({ listing, locale }: { listing: Listing; locale: string }) {
-  const identity = pieceIdentity(listing.brand.name, listing.translatedTitle ?? listing.title);
+  const identity = pieceIdentity(
+    listing.brand.name,
+    listing.translatedTitle ?? listing.title,
+    listing,
+  );
   const query = identity?.query;
   const [result, setResult] = useState<SearchResponse>();
   const [failed, setFailed] = useState(false);
@@ -63,18 +68,19 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
     return () => controller.abort();
   }, [query, attempt, cursor]);
   const next = result?.pagination?.hasMore ? result.pagination.nextCursor : undefined;
-  const matches = pieceOffers(listing, result?.listings ?? []);
+  const matches = pieceOffers(listing, result?.listings ?? []).map((item) => ({
+    item,
+    size: readTaggedSize(item.translatedTitle ?? item.title, item.size),
+  }));
   const offers = sameSize
-    ? matches.filter(
-        (item) => item.size?.trim().toLowerCase() === listing.size?.trim().toLowerCase(),
-      )
+    ? matches.filter(({ size }) => size.label && size.label === identity?.taggedSize)
     : matches;
   const current =
     listing.listingType === "buy_now" &&
     (listing.lifecycle?.status ?? listing.market?.status) === "active"
       ? usdCents(listing)
       : undefined;
-  const cheapest = offers[0] && usdCents(offers[0]);
+  const cheapest = offers[0] && usdCents(offers[0].item);
   const savings = current && cheapest && current > cheapest ? current - cheapest : undefined;
   return (
     <section className="piece-compare" aria-labelledby="compare-heading">
@@ -83,17 +89,20 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
           <p className="eyebrow">Other listings</p>
           <h2 id="compare-heading">Compare prices</h2>
         </div>
-        {listing.size && matches.length > 0 ? (
+        {identity?.taggedSize && matches.length > 0 ? (
           <button
             type="button"
             className="secondary-button"
             aria-pressed={sameSize}
             onClick={() => setSameSize(!sameSize)}
           >
-            Size {listing.size} only
+            Size {identity.taggedSize} only
           </button>
         ) : null}
       </div>
+      {identity?.sizeConflict ? (
+        <p>Size labels differ on this listing. Check the seller’s measurements before comparing.</p>
+      ) : null}
       {!query ? (
         <p>We need a more specific model name to compare this piece.</p>
       ) : failed && !result ? (
@@ -127,7 +136,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
             condition. Prices exclude shipping and import fees.
           </p>
           <ul>
-            {offers.map((item) => {
+            {offers.map(({ item, size }) => {
               const usd = usdPrice(item);
               const original = item.pricing?.original ?? item.price;
               return (
@@ -139,7 +148,11 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
                       <small>
                         {[
                           item.source.name,
-                          item.size ? "Size " + item.size : "Size unknown",
+                          size.conflict
+                            ? "Check size"
+                            : size.label
+                              ? "Size " + size.label
+                              : "Size unknown",
                           item.condition?.replaceAll("_", " "),
                         ]
                           .filter(Boolean)

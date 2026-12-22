@@ -34,6 +34,12 @@ In the comparison view, allow missing attributes but reject conflicts. For
 deal screening, separate unknown variants from known ones so unsupported
 comparisons cannot lift an asking-price or sold-price median.
 
+Preserve the sizing system when reconciling a provider size with an explicit
+size in the title. Treat EU 42 and 42 EU as equivalent, but leave a bare
+42 separate unless the title supplies its system. Keep conflicting or
+multiple tags visible in general browsing and out of same-size comparisons
+and resale estimates. Never convert sizes across regions.
+
 Fetch listing details from the normalized catalog on every open. The search
 grid can keep its scroll position and snapshot, but an older card cannot
 establish current availability or the price used in a resale calculation.

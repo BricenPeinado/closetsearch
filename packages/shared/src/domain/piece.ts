@@ -1,5 +1,6 @@
 import { brandFromTitle, resolveCanonicalBrand } from "./brand-registry.js";
 import type { Listing, Money } from "./listing.js";
+import { readTaggedSize } from "./tagged-size.js";
 
 const categories = new Set(
   "boot shoe sneaker mule heel sandal loafer derby trainer runner jacket coat pant jean trouser denim blazer shirt tee hoodie sweater cardigan knit dress skirt bag backpack wallet belt scarf hat cap sunglass ring necklace vest short sweatshirt parka outerwear top suit".split(
@@ -47,7 +48,7 @@ function singular(token: string) {
 export function pieceIdentity(
   brandName?: string,
   title?: string,
-  attributes: Pick<Listing, "color" | "material"> = {},
+  attributes: Pick<Listing, "color" | "material" | "size"> = {},
 ) {
   if (!title) return;
   let brand = resolveCanonicalBrand(brandName);
@@ -60,12 +61,8 @@ export function pieceIdentity(
   }
   if (["unknown", "unknown-brand", "unbranded", "other", "no-brand"].includes(brand.slug)) return;
   const aliases = new Set([brand.name, brand.slug, ...(brand.aliases ?? [])].flatMap(words));
-  const tokens = words(
-    title.replace(
-      /\b(?:size|sz|eu|us|uk|it|fr)\s*[:.-]?\s*(?:\d{1,3}(?:[.,]\d)?|x{0,3}[sml])\b/gi,
-      " ",
-    ),
-  );
+  const size = readTaggedSize(title, attributes.size);
+  const tokens = words(size.strippedTitle);
   const terms = [
     ...new Set(
       tokens.filter((t) => !aliases.has(t) && !noise.has(t) && !colors.has(t)).map(singular),
@@ -83,6 +80,8 @@ export function pieceIdentity(
   return {
     key: brand.slug + "|" + signature,
     query: [brand.name, ...model, ...kinds].join(" "),
+    taggedSize: size.label,
+    sizeConflict: size.conflict,
     color: normalized(attributes.color) ?? titleVariant(tokens, colors),
     material: normalized(attributes.material) ?? titleVariant(tokens, materials),
   };

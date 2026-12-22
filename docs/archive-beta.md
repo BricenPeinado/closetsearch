@@ -49,6 +49,10 @@ ports and run Chromium.
   are excluded. Structured color and material take priority. When a field is
   missing, recognized words in the title can supply evidence. Unknown variants
   remain possible matches in the shopping view.
+  The same-size filter checks explicit tags in titles as well as provider
+  size fields. EU 42, EU42 and 42 EU agree. US 42 and an unqualified 42
+  stay separate. Conflicting labels do not qualify for a same-size filter
+  or pricing evidence. Always confirm fit and measurements with the seller.
 - Price comparisons use item asks before shipping, duties, taxes or proxy fees.
   Supported non-USD prices can use [ECB rates via Frankfurter](https://frankfurter.dev/).
   Only currency codes are sent. Set `FX_ENABLED=false` to opt out. Failed

@@ -6,6 +6,7 @@
 - [x] Resolve exact designer searches in the main search bar and check provider results against the requested label
 - [x] Continue past empty and duplicate-only batches without automatic request loops
 - [x] Compare likely model matches, separate variants, and filter by size
+- [x] Keep regional and title-only size tags distinct in comparisons and deal estimates
 - [x] Check catalog prices and availability on detail visits and handle removed listings
 - [x] Preserve provider color and material and separate pricing evidence for different variants
 - [x] Default foreign-currency display to sourced USD when a quote is available

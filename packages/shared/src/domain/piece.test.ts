@@ -1,6 +1,7 @@
 import { it, expect } from "vitest";
 import { pieceIdentity, pieceOffers, usdCents } from "./piece.js";
 import { resolveCanonicalBrand } from "./brand-registry.js";
+import { readTaggedSize } from "./tagged-size.js";
 import type { Listing } from "./listing.js";
 function listing(id: string, price: number, overrides: Partial<Listing> = {}): Listing {
   return {
@@ -34,6 +35,31 @@ it("recognizes aliases while rejecting generic titles", () => {
   );
   expect(pieceIdentity("Unknown brand", "Balenciaga style Alaska boots")).toBeUndefined();
 });
+it("distinguishes marked sizes from model numbers and preserves half sizes", () => {
+  for (const tag of ["EU 42.5", "42,5 EU", "EU42.5", "Size: EU ４２.５"]) {
+    const model = pieceIdentity("Balenciaga", "Track 2 sneakers " + tag, { size: "42.5" });
+    expect(model?.taggedSize).toBe("EU 42.5");
+    expect(model?.key).toBe(pieceIdentity("Balenciaga", "Track 2 sneaker")?.key);
+    expect(model?.key).not.toBe(pieceIdentity("Balenciaga", "Track sneaker")?.key);
+  }
+  expect(readTaggedSize("Alaska boots size M", "m").label).toBe("M");
+  expect(readTaggedSize("Alaska boots", "Size: EU42").label).toBe("EU 42");
+  expect(readTaggedSize("Runner 2021 sneakers").label).toBeUndefined();
+  expect(readTaggedSize("Alaska boots 42").label).toBeUndefined();
+  expect(readTaggedSize("Alaska boots", "42").label).toBe("42");
+});
+
+it("does not present incompatible or multiple size tags as a single size", () => {
+  for (const [title, size] of [
+    ["Tabi boots US 9", "UK 9"],
+    ["Tabi boots EU 42", "41"],
+    ["Tabi boots EU 42 US 9", ""],
+    ["Tabi boots size XL", "L"],
+  ]) {
+    expect(readTaggedSize(title, size)).toMatchObject({ label: undefined, conflict: true });
+  }
+});
+
 it("rejects conflicting material and color variants across structured fields and titles", () => {
   const title = "Alaska Boots";
   const target = listing("target", 410, { title, material: "Leather", color: "Gray" });
