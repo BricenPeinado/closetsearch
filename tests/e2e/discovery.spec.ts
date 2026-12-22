@@ -262,13 +262,11 @@ test("photo search favors the same silhouette on a different background", async 
     }
     return [draw("boot"), draw("shirt"), draw("boot", true)];
   });
-  const listings = samples.listings
-    .slice(0, 2)
-    .map((item, i) => ({
-      ...item,
-      title: i ? "Black boot" : "Black shirt",
-      imageUrl: "https://i.ebayimg.com/shape-" + i + ".png",
-    }));
+  const listings = samples.listings.slice(0, 2).map((item, i) => ({
+    ...item,
+    title: i ? "Black boot" : "Black shirt",
+    imageUrl: "https://i.ebayimg.com/shape-" + i + ".png",
+  }));
   await page.route(api + "/search?**", (route) =>
     route.fulfill({ json: { ...samples, listings } }),
   );
