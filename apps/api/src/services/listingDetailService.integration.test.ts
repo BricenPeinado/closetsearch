@@ -166,6 +166,8 @@ describe("ListingDetailService", () => {
     ).getListing("yahoo-auctions-jp:auction-abc");
 
     expect(detail).toMatchObject({
+      color: "black",
+      material: "wool",
       auction: {
         bidCount: 12,
         currentBid: {

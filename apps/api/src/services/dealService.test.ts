@@ -52,7 +52,11 @@ describe("free deal discovery", () => {
     const title = "Balenciaga Alaska Snow Boots";
     const candidate = row(200, { title, color: "Black", material: "leather" });
     const peers = prices.map((price) => row(price, { title: title + " Black Leather" }));
-    expect(findDeals([candidate, ...peers], now)).toHaveLength(1);
+    // The $400 offer is also at least 15% below its four peers' $475 median.
+    expect(findDeals([candidate, ...peers], now).map((deal) => deal.listingId)).toEqual([
+      "ebay:200",
+      "ebay:400",
+    ]);
     for (const variant of [{ color: "White" }, { material: "Suede" }, { material: undefined }]) {
       expect(findDeals([{ ...candidate, ...variant }, ...peers], now)).toEqual([]);
     }

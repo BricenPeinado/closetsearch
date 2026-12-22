@@ -197,6 +197,7 @@ describe("PostgreSQL observed analytics", () => {
           priceMinor: active ? 20_000n : 40_000n,
         }),
         title: "Maison Margiela Tabi boots",
+        idempotencyKey: [id, color, material].join(":"),
         fetchedAt: recent,
         observedAt: recent,
         size: "42",
@@ -213,6 +214,14 @@ describe("PostgreSQL observed analytics", () => {
     expect((await service.getUnderpricedSignals()).signals).toMatchObject([
       { basis: "confirmed_sold", comparableCount: 4, currentPrice: 200, observedMedianPrice: 400 },
     ]);
+    // A same-price metadata correction must change eligibility without a new sale.
+    await insert("fourth", "White", "Suede");
+    expect((await service.getUnderpricedSignals()).signals).toEqual([]);
+    const snapshots = await service.listLatestSnapshots();
+    expect(snapshots.find((row) => row.sourceListingId === "fourth")).toMatchObject({
+      color: "White",
+      material: "Suede",
+    });
   });
 
   it("excludes listings whose current lifecycle is stale", async () => {
