@@ -235,6 +235,25 @@ describe("PostgreSQL observed analytics", () => {
     });
   });
 
+  it("respects an expired ask before a worker changes availability and keeps recent sold evidence", async () => {
+    const harness = await createPostgresTestHarness();
+    harnesses.push(harness);
+    const seen = new Date(Date.now() - 120_000);
+    for (const id of ["expired", "current", "confirmed"]) {
+      const marketStatus = id === "confirmed" ? "sold" : "active";
+      await harness.dataPlane.listings.upsertObservation({
+        ...observation(id, { marketStatus, priceMinor: 15_000n }),
+        observedAt: seen,
+        fetchedAt: seen,
+        staleAfter: new Date(Date.now() + (id === "current" ? 300_000 : -60_000)),
+      });
+    }
+    const rows = await new PostgresObservedAnalyticsService(
+      harness.dataPlane,
+    ).listLatestSnapshots();
+    expect(rows.map((row) => row.sourceListingId).sort()).toEqual(["confirmed", "current"]);
+  });
+
   it("excludes listings whose current lifecycle is stale", async () => {
     const harness = await createPostgresTestHarness();
     harnesses.push(harness);

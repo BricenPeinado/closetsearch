@@ -9,6 +9,7 @@
 - [x] Compare likely model matches, separate variants, and filter by size
 - [x] Keep regional and title-only size tags distinct in comparisons and deal estimates
 - [x] Check catalog prices and availability on detail visits and handle removed listings
+- [x] Exclude expired offers from active comparisons, projected savings and current research while retaining historical prices
 - [x] Preserve provider color and material and separate pricing evidence for different variants
 - [x] Default foreign-currency display to sourced USD when a quote is available
 - [x] Verify stored conversions and keep fallback prices consistent across display, ranking and comparison

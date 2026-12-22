@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  listingStatus,
   pieceIdentity,
   pieceOffers,
   readTaggedSize,
@@ -76,8 +77,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
     ? matches.filter(({ size }) => size.label && size.label === identity?.taggedSize)
     : matches;
   const current =
-    listing.listingType === "buy_now" &&
-    (listing.lifecycle?.status ?? listing.market?.status) === "active"
+    listing.listingType === "buy_now" && listingStatus(listing) === "active"
       ? usdCents(listing)
       : undefined;
   const cheapest = offers[0] && usdCents(offers[0].item);

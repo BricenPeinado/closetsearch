@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Listing } from "@closetsearch/shared";
+import { listingStatus, type Listing } from "@closetsearch/shared";
 import { Link } from "react-router-dom";
 import {
   isListingEngagementEligible,
@@ -59,7 +59,7 @@ export function ListingCard({
     displayPrice &&
     (displayPrice.currency !== originalPrice.currency ||
       displayPrice.amountMinor !== originalPrice.amountMinor);
-  const status = listing.lifecycle?.status ?? listing.market?.status ?? "unknown";
+  const status = listingStatus(listing);
   const marketplaceName = listing.source.name || "Unknown marketplace";
   const brandName = listing.brand.name.trim() || "Unknown brand";
   const sellerName = listing.seller?.displayName ?? listing.seller?.username;

@@ -264,12 +264,14 @@ export class PostgresObservedAnalyticsService {
          AND po.market_status IN ('active', 'sold')
          AND state.market_status = po.market_status
          AND (
-           (po.market_status = 'active' AND state.availability = 'available')
+           (po.market_status = 'active' AND state.availability = 'available'
+            AND (state.stale_after IS NULL OR state.stale_after > $1))
            OR
            (po.market_status = 'sold' AND state.availability = 'sold'
             AND po.sold_price_minor IS NOT NULL AND po.sold_currency IS NOT NULL)
          )
        ORDER BY po.observation_version DESC`,
+      [new Date()],
     );
 
     return result.rows

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Listing, PriceSnapshot } from "@closetsearch/shared";
+import { listingStatus, type Listing, type PriceSnapshot } from "@closetsearch/shared";
 import { getDatabase } from "../database.js";
 
 interface PriceSnapshotRow {
@@ -51,9 +51,10 @@ function parseListing(value?: string | null) {
   }
 }
 
-function mapPriceSnapshotRow(row: PriceSnapshotRow): PriceSnapshot {
-  const listing = parseListing(row.listing_json);
-
+function mapPriceSnapshotRow(
+  row: PriceSnapshotRow,
+  listing = parseListing(row.listing_json),
+): PriceSnapshot {
   return {
     id: row.id,
     observationSequence: row.observation_sequence,
@@ -247,11 +248,16 @@ export function persistPriceSnapshot(input: PersistPriceSnapshotInput) {
   return mapPriceSnapshotRow(getSnapshotRowById(id) as PriceSnapshotRow);
 }
 
-export function listPriceSnapshots() {
-  return (
-    getDatabase()
-      .prepare(
-        `SELECT
+function snapshotRows(latestOnly: boolean) {
+  const latest = latestOnly
+    ? `WHERE observation_sequence IN (
+      SELECT MAX(observation_sequence) FROM price_snapshots
+      GROUP BY source, source_listing_id
+    )`
+    : "";
+  return getDatabase()
+    .prepare(
+      `SELECT
         observation_sequence,
         id,
         listing_id,
@@ -273,26 +279,26 @@ export function listPriceSnapshots() {
         last_seen_at,
         listing_json
       FROM price_snapshots
+      ${latest}
       ORDER BY observation_sequence DESC`,
-      )
-      .all() as unknown as PriceSnapshotRow[]
-  ).map(mapPriceSnapshotRow);
+    )
+    .all() as unknown as PriceSnapshotRow[];
+}
+
+export function listPriceSnapshots() {
+  return snapshotRows(false).map((row) => mapPriceSnapshotRow(row));
 }
 
 export function listLatestPriceSnapshots() {
-  const latestSnapshotsByListing = new Map<string, PriceSnapshot>();
-
-  for (const snapshot of listPriceSnapshots()) {
-    const key = `${snapshot.source}:${snapshot.sourceListingId}`;
-
-    if (!latestSnapshotsByListing.has(key)) {
-      latestSnapshotsByListing.set(key, snapshot);
-    }
-  }
-
-  return Array.from(latestSnapshotsByListing.values()).sort(
-    (left, right) => right.observationSequence - left.observationSequence,
-  );
+  // Apply expiry only after finding the latest row so an older price can
+  // never become current again when the newest offer expires.
+  const now = Date.now();
+  return snapshotRows(true).flatMap((row) => {
+    const listing = parseListing(row.listing_json);
+    if (row.market_status === "active" && listing && listingStatus(listing, now) === "stale")
+      return [];
+    return [mapPriceSnapshotRow(row, listing)];
+  });
 }
 
 export function clearPriceSnapshots() {

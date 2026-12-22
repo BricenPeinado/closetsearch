@@ -9,6 +9,7 @@ import type {
 } from "@closetsearch/providers";
 import {
   brandFromTitle,
+  listingStatus,
   registeredBrand,
   type Brand,
   type Listing,
@@ -987,9 +988,9 @@ async function collectProviderCandidates(
         if (query.listingTypes?.length && !query.listingTypes.includes(listing.listingType))
           return false;
         if (!query.marketScope) return true;
-        const status = listing.lifecycle?.status ?? listing.market?.status;
         return (
-          status === query.marketScope &&
+          listingStatus(listing) === query.marketScope &&
+          (!listing.lifecycle || listing.lifecycle.status === query.marketScope) &&
           (!listing.market || listing.market.status === query.marketScope)
         );
       });

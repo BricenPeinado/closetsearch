@@ -183,3 +183,14 @@ export interface Listing {
   marketplaceLimitations?: ListingMarketplaceLimitations;
   riskSignal?: RiskSignal;
 }
+
+/** The provider's expiration applies to an offer, not to a historical sale. */
+export function listingStatus(listing: Listing, now = Date.now()): ListingAvailabilityStatus {
+  const status = listing.lifecycle?.status ?? listing.market?.status ?? "unknown";
+  if (status !== "active" && status !== "unknown") return status;
+  if (listing.market?.status === "sold") return "sold";
+  const freshness = listing.freshness;
+  if (freshness?.status === "stale" || (freshness?.staleAt && Date.parse(freshness.staleAt) <= now))
+    return "stale";
+  return status;
+}

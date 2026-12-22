@@ -488,7 +488,9 @@ export class ListingDetailService {
     const publicId = formatPublicListingId(row.provider_id, row.source_listing_id);
     const lifecycleStatus =
       row.availability === "available"
-        ? ("active" as const)
+        ? isStale
+          ? ("stale" as const)
+          : ("active" as const)
         : row.availability === "sold" ||
             row.availability === "stale" ||
             row.availability === "removed" ||

@@ -114,9 +114,24 @@ test("details recheck a cached card on retry and do not revive a removed listing
     market: { status: "sold", soldPrice: undefined as typeof price | undefined },
     lifecycle: { ...card.lifecycle, status: "sold" },
   };
+  let expired = false;
   let status = 503;
   await page.route(api + "/listings/" + encodeURIComponent(card.id), (route) => {
-    if (status === 200) return route.fulfill({ json: { listing: sold } });
+    if (status === 200)
+      return route.fulfill({
+        json: {
+          listing: expired
+            ? {
+                ...card,
+                freshness: {
+                  status: "fresh",
+                  observedAt: card.fetchedAt,
+                  staleAt: "2020-01-01T00:00:00Z",
+                },
+              }
+            : sold,
+        },
+      });
     const error = status === 404 ? "listing_not_found" : "unavailable";
     return route.fulfill({ status, json: { error } });
   });
@@ -144,6 +159,15 @@ test("details recheck a cached card on retry and do not revive a removed listing
   await expect(pricing).toContainText("$325.00");
   await expect(pricing).toContainText("$380.00");
   await expect(pricing).not.toContainText("unconfirmed");
+
+  expired = true;
+  await page.reload();
+  await expect(page.locator(".listing-detail__status")).toHaveText("stale");
+  await expect(page.getByText(/This offer may have changed/)).toBeVisible();
+  await expect(page.getByText("Estimate resale proceeds", { exact: true })).toHaveCount(0);
+  const offers = page.getByRole("region", { name: "Compare prices" });
+  await expect(offers.locator("li")).toHaveCount(2);
+  await expect(offers).not.toContainText("less.");
 
   status = 404;
   await page.reload();

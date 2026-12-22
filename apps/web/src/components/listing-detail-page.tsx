@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { readTaggedSize, type Listing } from "@closetsearch/shared";
+import { listingStatus, readTaggedSize, type Listing } from "@closetsearch/shared";
 import { Link, useParams } from "react-router-dom";
 import { ApiClientError, fetchJson } from "../api-client";
 import { isListingEngagementEligible, recordEngagementEvent } from "../engagement-client";
@@ -157,7 +157,7 @@ function ListingDetail({
   const shippingPrice = pricing?.shipping ?? listing.shipping?.cost;
   const landedPrice = pricing?.landed;
   const auction = listing.auction;
-  const status = listing.lifecycle?.status ?? listing.market?.status ?? "unknown";
+  const status = listingStatus(listing);
   const sellerName = listing.seller?.displayName ?? listing.seller?.username;
   const japaneseMarketplace = isJapaneseMarketplace(listing);
   const proxyNote =
@@ -232,6 +232,12 @@ function ListingDetail({
             ) : null}
           </div>
 
+          {status === "stale" ? (
+            <p className="translation-note">
+              This offer may have changed. Verify the last recorded price and availability with the
+              seller.
+            </p>
+          ) : null}
           <div className="listing-detail__pricing">
             {status === "sold" && listing.listingType !== "auction" && listing.market?.soldPrice ? (
               <PricingItem
@@ -350,7 +356,7 @@ function ListingDetail({
               label="Freshness"
               value={
                 listing.freshness?.observedAt || listing.lifecycle?.observedAt
-                  ? `${listing.freshness?.status ?? "observed"} · ${formatDateTime(
+                  ? `${status === "stale" ? "stale" : (listing.freshness?.status ?? "observed")} · ${formatDateTime(
                       listing.freshness?.observedAt ??
                         listing.lifecycle?.observedAt ??
                         listing.fetchedAt,

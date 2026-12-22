@@ -1,6 +1,6 @@
 import { brandFromTitle, resolveCanonicalBrand } from "./brand-registry.js";
 import { exactMinorUnits, listedConversion } from "./currency.js";
-import type { Listing, Money } from "./listing.js";
+import { listingStatus, type Listing, type Money } from "./listing.js";
 import { readTaggedSize } from "./tagged-size.js";
 
 const categories = new Set(
@@ -122,9 +122,7 @@ export function pieceOffers(target: Listing, candidates: Listing[]) {
         seen.has(sourceKey) ||
         mock(item) !== mock(target) ||
         item.listingType !== "buy_now" ||
-        (item.lifecycle?.status ?? item.market?.status) !== "active" ||
-        item.market?.status === "sold" ||
-        item.freshness?.status === "stale" ||
+        listingStatus(item) !== "active" ||
         !(item.price.amount > 0)
       )
         return false;

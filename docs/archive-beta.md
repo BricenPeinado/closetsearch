@@ -63,6 +63,10 @@ ports and run Chromium.
   Price sorting applies conversions before selecting a page from the current
   marketplace batches. Unconverted currencies follow in separate groups.
   Listings and rates may change between requests.
+  When a provider marks an offer stale or its freshness deadline passes,
+  the detail page labels the last price and continues to show available
+  alternatives. It suppresses savings and resale estimates for that offer.
+  Expired asks are excluded from current pricing research.
 - Account research screens for active fixed-price listings at least 15% below
   the comparison median. Compare the same inferred model, color, material,
   condition, tagged size and currency. A missing attribute cannot match a known

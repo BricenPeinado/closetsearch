@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Provider, ProviderFailure, ProviderSearchQuery } from "@closetsearch/providers";
-import { getCurrencyFractionDigits } from "@closetsearch/shared";
+import { getCurrencyFractionDigits, listingStatus } from "@closetsearch/shared";
 import type {
   ConvertedMoney,
   Listing,
@@ -297,7 +297,7 @@ export function toListingObservation(
       listing.source.isMock !== true &&
       listing.analyticsEligibility?.eligible !== false &&
       listing.market?.isExcludedFromAnalytics !== true,
-    availability: availability(listing.lifecycle?.status, normalizedMarketStatus),
+    availability: availability(listingStatus(listing, fetchedAt.getTime()), normalizedMarketStatus),
     auctionBuyNowPrice: exactMoney(listing.auction?.buyNowPrice),
     auctionCompletedPrice,
     auctionCurrentBid: exactMoney(listing.auction?.currentBid),

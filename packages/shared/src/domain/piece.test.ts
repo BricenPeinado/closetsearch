@@ -97,6 +97,18 @@ it("excludes a superseded price or invalid rate from same-piece USD research", (
   }
 });
 
+it("excludes an expired ask even while its marketplace state still says active", () => {
+  const observedAt = "2020-01-01T00:00:00Z";
+  const offers = pieceOffers(listing("current", 420), [
+    listing("expired", 120, {
+      freshness: { status: "fresh", observedAt, staleAt: "2020-01-02T00:00:00Z" },
+    }),
+    listing("fresh", 340, {
+      freshness: { status: "fresh", observedAt, staleAt: "2099-01-01T00:00:00Z" },
+    }),
+  ]);
+  expect(offers.map((item) => item.id)).toEqual(["fresh"]);
+});
 it("deduplicates, separates variants and sorts by verified USD amounts only", () => {
   const original = { currency: "JPY", amount: 45000, amountMinor: 45000 };
   const item = listing("a", 420);

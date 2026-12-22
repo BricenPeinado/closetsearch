@@ -1,5 +1,5 @@
 import type { Listing } from "@closetsearch/shared";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanupIsolatedDatabase, useIsolatedDatabase } from "../db/test-helpers.js";
 import {
   getLatestObservedPriceSnapshots,
@@ -80,6 +80,32 @@ describe("priceSnapshotService", () => {
       .map((s) => s.normalizedPriceAmount)
       .sort();
     expect(amounts).toEqual([150.49, 150.99]);
+  });
+
+  it("keeps expired prices in local history without reviving a previous active ask", () => {
+    const listing = createListing({ id: "grailed:expires" });
+    recordObservedListings([listing]);
+    const observedAt = new Date().toISOString();
+    const expiring = {
+      ...listing,
+      market: { status: "active" as const },
+      price: { currency: "USD", amount: 160 },
+      freshness: {
+        observedAt,
+        status: "fresh" as const,
+        staleAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    };
+    recordObservedListings([expiring], observedAt);
+    expect(getLatestObservedPriceSnapshots()).toHaveLength(1);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(getLatestObservedPriceSnapshots()).toEqual([]);
+      expect(getObservedPriceSnapshots()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("retains color and material when a same-price update corrects an attribute", () => {

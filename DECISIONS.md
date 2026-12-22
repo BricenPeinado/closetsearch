@@ -71,6 +71,13 @@ establish current availability or the price used in a resale calculation.
 Accept one catalog request per detail visit and offer a retry on temporary
 failures. A catalog observation still needs confirmation at the marketplace.
 
+Treat an active offer as stale at the provider's freshness deadline even
+before the next background refresh. Keep the last price visible with a
+warning, but omit projected savings and the resale calculator. Filter the
+latest observation for each listing after selecting it so that an expired
+offer never brings an older ask back into research. Historical sales remain
+subject to their independent observation window.
+
 Photo search runs on the device and ranks only the loaded sample. This avoids
 storing private photos or paying for inference and limits coverage to readable
 thumbnails. Prefer partial results to a long scan on slow networks. Keep

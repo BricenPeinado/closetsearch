@@ -164,6 +164,24 @@ describe("ListingDetailService", () => {
     expect(detail?.pricing?.original.amount).toBe(24800);
   });
 
+  it("shows a stale detail when an active offer reaches its deadline", async () => {
+    const harness = await createPostgresTestHarness();
+    harnesses.push(harness);
+    const item = japaneseAuction();
+    const staleAfter = new Date("2026-07-26T12:15:00.000Z");
+    await harness.dataPlane.listings.upsertObservation({
+      ...toListingObservation(item, "active"),
+      staleAfter,
+    });
+    const detail = await new ListingDetailService(harness.dataPlane, () => staleAfter).getListing(
+      item.id,
+    );
+    expect(detail).toMatchObject({
+      freshness: { status: "stale" },
+      lifecycle: { status: "stale" },
+    });
+  });
+
   it("preserves Japanese source text and limitations through ingestion without leaking raw metadata", async () => {
     const harness = await createPostgresTestHarness();
     harnesses.push(harness);
