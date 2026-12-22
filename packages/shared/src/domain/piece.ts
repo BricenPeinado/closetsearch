@@ -1,4 +1,4 @@
-import { CANONICAL_BRANDS, resolveCanonicalBrand } from "./brand-registry.js";
+import { brandFromTitle, resolveCanonicalBrand } from "./brand-registry.js";
 import type { Listing, Money } from "./listing.js";
 
 const categories = new Set(
@@ -46,10 +46,7 @@ export function pieceIdentity(brandName?: string, title?: string) {
   // When search summaries omit brand aspects, use an unambiguous designer
   // prefix only for candidate matching. Never rewrite the marketplace record.
   if (["unknown", "unknown-brand"].includes(brand.slug)) {
-    const line = words(title).join(" ") + " ";
-    const inferred = CANONICAL_BRANDS.filter((b) =>
-      line.startsWith(words(b.name).join(" ") + " "),
-    ).sort((a, b) => b.name.length - a.name.length)[0];
+    const inferred = brandFromTitle(title);
     if (!inferred) return;
     brand = inferred;
   }

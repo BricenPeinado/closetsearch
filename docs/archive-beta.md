@@ -20,6 +20,14 @@ ports and run Chromium.
   also deduplicates against all loaded listings. Earlier overlap can reappear
   for clients that use the API directly. An unavailable remaining source
   pauses pagination for a manual retry instead of looping.
+- The Brand filter accepts directory names, aliases and slugs. For example,
+  Issey Miyake, IM and イッセイミヤケ resolve to the same label. General text
+  search stays separate. For a single registered designer on eBay or Grailed,
+  Closet Search checks the results of a text search locally. It trusts a
+  structured brand first. If the brand is missing, a designer prefix can
+  supply evidence. A title alone cannot verify authenticity. The unfiltered
+  marketplace total is hidden. Multiple labels and unsupported filters stay
+  subject to each provider's capabilities.
 - Comparisons request up to 48 candidates per page in a targeted search.
   Use Check more listings to include additional pages. A failed page can
   be retried without losing earlier offers or the selected size.

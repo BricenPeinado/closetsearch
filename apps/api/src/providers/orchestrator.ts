@@ -7,20 +7,23 @@ import type {
   ProviderSearchResponse,
   ProviderSearchResult,
 } from "@closetsearch/providers";
-import type {
-  Listing,
-  PaginationInfo,
-  SearchProviderSummary,
-  SearchQuery,
+import {
+  brandFromTitle,
+  registeredBrand,
+  type Brand,
+  type Listing,
+  type PaginationInfo,
+  type SearchProviderSummary,
+  type SearchQuery,
 } from "@closetsearch/shared";
 import { logWarn } from "../logger.js";
 import { applyDisplayCurrency, compareDisplayPrices } from "../services/exchangeRateService.js";
 import { incrementCounter, observeHistogram } from "../metrics.js";
 import { sanitizeProviderListing } from "./listing-sanitizer.js";
-import {
-  type ActiveProviderRegistration,
-  type ProviderPreflightFailure,
-  type ProviderRuntime,
+import type {
+  ActiveProviderRegistration,
+  ProviderPreflightFailure,
+  ProviderRuntime,
 } from "./registry.js";
 
 export const PROVIDER_SEARCH_CACHE_TTL_MS = 15_000;
@@ -561,7 +564,44 @@ function setCachedProviderBatch(cacheKey: string, value: ProviderSearchResult) {
 
 function stripPaginationQuery(query: SearchQuery): ProviderSearchRequest["query"] {
   const { cursor: _cursor, page: _page, pageSize: _pageSize, ...providerQuery } = query;
+  if (query.brandSlugs?.length) {
+    const slugs = query.brandSlugs.map((value) => registeredBrand(value)?.slug ?? value);
+    providerQuery.brandSlugs = [...new Set(slugs)];
+  }
   return providerQuery;
+}
+
+// These adapters can search by text but cannot enforce canonical brand IDs.
+// Only translate a single maintained label. Other unsupported filters still
+// go through the capability checks, and raw provider results stay untouched.
+function localDesignerFilter(provider: Provider, query: ProviderSearchRequest["query"]) {
+  if (
+    !["ebay", "grailed"].includes(provider.id) ||
+    !provider.capabilities?.supportsSearch ||
+    provider.capabilities.supportsBrandFilter !== false ||
+    query.brandSlugs?.length !== 1
+  ) {
+    return;
+  }
+  return registeredBrand(query.brandSlugs[0]);
+}
+
+function designerQuery(query: ProviderSearchRequest["query"], designer: Brand) {
+  const text = query.text.trim();
+  const includesDesigner = brandFromTitle(text)?.slug === designer.slug;
+  return {
+    ...query,
+    brandSlugs: undefined,
+    text: includesDesigner ? text : [designer.name, text].filter(Boolean).join(" "),
+  };
+}
+
+function matchesDesigner(listing: Listing, designer: Brand) {
+  const { brand } = listing;
+  if (brand.slug === "unknown" || brand.slug === "unknown-brand") {
+    return brandFromTitle(listing.title)?.slug === designer.slug;
+  }
+  return (registeredBrand(brand.name)?.slug ?? brand.slug) === designer.slug;
 }
 
 function createQueryKey(
@@ -876,7 +916,11 @@ async function collectProviderCandidates(
     };
   }
 
-  const providerQuery = adaptQueryForProvider(registration.provider, query);
+  const designer = localDesignerFilter(registration.provider, query);
+  const providerQuery = adaptQueryForProvider(
+    registration.provider,
+    designer ? designerQuery(query, designer) : query,
+  );
   const unsupportedFailure = supportsQuery(registration.provider, providerQuery, initialState);
 
   if (unsupportedFailure) {
@@ -925,7 +969,12 @@ async function collectProviderCandidates(
       const droppedListings = response.warnings?.some(
         (warning) => warning.code === "normalization_dropped",
       );
-      const totalCountReliable = state.totalCountReliable !== false && droppedListings !== true;
+      const listings = designer
+        ? response.listings.filter((listing) => matchesDesigner(listing, designer))
+        : response.listings;
+      summary.resultCount = listings.length;
+      const totalCountReliable =
+        !designer && state.totalCountReliable !== false && droppedListings !== true;
       const nextStateBase = {
         ...state,
         totalCount: totalCountReliable
@@ -933,7 +982,7 @@ async function collectProviderCandidates(
           : undefined,
         totalCountReliable,
       };
-      const batchKeys = response.listings.map((listing) => {
+      const batchKeys = listings.map((listing) => {
         const dedupeKeys = createListingDedupeKeys(listing);
         return {
           dedupeKey: dedupeKeys[0] ?? createListingDedupeKey(listing),

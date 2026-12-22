@@ -340,6 +340,29 @@ function cloneBrand(brand: Brand): Brand {
   };
 }
 
+/** Only maintained designer names, slugs and aliases are safe to expand. */
+export function registeredBrand(value: string) {
+  const brand = brandByKey.get(normalizeBrandKey(value));
+  return brand ? cloneBrand(brand) : undefined;
+}
+
+// Prefer the most specific label (e.g. Rick Owens DRKSHDW over Rick Owens).
+// Short abbreviations like IM and UC are ambiguous outside a brand field.
+const titlePrefixes = CANONICAL_BRANDS.flatMap((brand) => {
+  const names = [brand.name, brand.slug, ...(brand.aliases ?? [])];
+  return [...new Set(names.map(normalizeBrandKey))]
+    .filter((name) => name.length >= 3)
+    .map((name) => ({ prefix: name + " ", brand }));
+}).sort((a, b) => b.prefix.length - a.prefix.length);
+
+/** Candidate evidence only. Do not overwrite marketplace attribution. */
+export function brandFromTitle(title: string) {
+  const line = normalizeBrandKey(title) + " ";
+  const match = titlePrefixes.find(({ prefix }) => line.startsWith(prefix));
+  if (!match || /\b(inspired|dupe|replica|style|lookalike)\b/.test(line)) return;
+  return cloneBrand(match.brand);
+}
+
 export function resolveCanonicalBrand(
   value: string | null | undefined,
   providerSlug?: string | null,

@@ -29,6 +29,10 @@ it("recognizes aliases while rejecting generic titles", () => {
     pieceIdentity("Balenciaga", "Alaska snow boots")?.key,
   );
   expect(pieceIdentity("Unknown brand", "inspired by Balenciaga Alaska boots")).toBeUndefined();
+  expect(pieceIdentity("Unknown brand", "MMM Tabi boots")?.key).toBe(
+    pieceIdentity("Maison Margiela", "Tabi boots")?.key,
+  );
+  expect(pieceIdentity("Unknown brand", "Balenciaga style Alaska boots")).toBeUndefined();
 });
 it("deduplicates, separates variants and sorts by verified USD amounts only", () => {
   const original = { currency: "JPY", amount: 45000, amountMinor: 45000 };

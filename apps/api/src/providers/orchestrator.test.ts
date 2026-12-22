@@ -3,7 +3,7 @@ import type {
   ProviderSearchFailure,
   ProviderSearchResponse,
 } from "@closetsearch/providers";
-import type { Listing, SearchQuery } from "@closetsearch/shared";
+import { resolveCanonicalBrand, type Listing, type SearchQuery } from "@closetsearch/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderMetrics, resetMetrics } from "../metrics.js";
 import {
@@ -227,6 +227,76 @@ describe("runProviderSearch", () => {
         warnings: ["Dropped 1 malformed provider listings."],
       }),
     ]);
+  });
+
+  it.each(["ebay", "grailed"])("checks designer evidence after %s text search", async (id) => {
+    const host = id === "ebay" ? "www.ebay.com" : "www.grailed.com";
+    const queries: SearchQuery[] = [];
+    function offer(key: string, title: string, brand?: string) {
+      return {
+        ...createListing(id + ":" + key),
+        providerId: id,
+        source: { id, name: id },
+        sourceUrl: "https://" + host + "/items/" + key,
+        imageUrl: "https://" + host + "/images/" + key + ".jpg",
+        title,
+        brand: resolveCanonicalBrand(brand),
+      };
+    }
+    const provider: Provider = {
+      id,
+      name: id,
+      capabilities: { supportsSearch: true, supportsBrandFilter: false },
+      async search({ query, pagination }) {
+        queries.push(query);
+        const page = pagination?.page ?? 1;
+        const pages = [
+          [offer("wrong", "Rick Owens boots", "Gucci"), offer("style", "Rick Owens style boots")],
+          [offer("title", "Rick Owens boots"), offer("line", "Rick Owens DRKSHDW boots")],
+          [offer("label", "Tractor boots", "Rick Owens")],
+        ];
+        return {
+          providerId: id,
+          status: "success",
+          listings: pages[page - 1],
+          pagination: { page, pageSize: 2, totalCount: 5, hasMore: page < 3 },
+        };
+      },
+    };
+    const runtime = createRuntime([{ mode: "real", name: id, provider }]);
+    const query = { text: "boots", brandSlugs: ["Rick Owens", "rick-owens"], pageSize: 2 };
+    const first = await runProviderSearch(query, runtime);
+    expect(first.listings.map((item) => item.id)).toEqual([id + ":title"]);
+    expect(first.listings[0].brand.slug).toBe("unknown-brand");
+    expect(first.providers[0].resultCount).toBe(1);
+    expect(first.pagination.totalCount).toBeUndefined();
+    expect(first.pagination.nextCursor).toBeDefined();
+    const second = await runProviderSearch(
+      { ...query, cursor: first.pagination.nextCursor },
+      runtime,
+    );
+    expect(second.listings.map((item) => item.id)).toEqual([id + ":label"]);
+    expect(second.pagination.hasMore).toBe(false);
+    expect(queries.map((q) => q.text)).toEqual(Array(3).fill("Rick Owens boots"));
+    expect(queries.every((q) => !q.brandSlugs)).toBe(true);
+
+    // Local filtering must leave the underlying text-search cache intact.
+    const plain = await runProviderSearch({ text: "Rick Owens boots", pageSize: 2 }, runtime);
+    expect(plain.listings).toHaveLength(2);
+    expect(queries).toHaveLength(3);
+    const byName = await runProviderSearch(
+      { text: "Rick Owens boots", brandSlugs: ["rick-owens"], pageSize: 2 },
+      runtime,
+    );
+    expect(byName.listings).toEqual(first.listings);
+    expect(queries).toHaveLength(3);
+    for (const brandSlugs of [["unknown-label"], ["prada", "gucci"]]) {
+      const result = await runProviderSearch({ text: "boots", brandSlugs }, runtime);
+      expect(result.failures[0].code).toBe("unsupported_capability");
+    }
+    expect(queries).toHaveLength(3);
+    await runProviderSearch({ text: "", brandSlugs: ["MMM"] }, runtime);
+    expect(queries.at(-1)?.text).toBe("Maison Margiela");
   });
 
   it("returns a failure summary when a provider cannot support the requested query capability", async () => {

@@ -13,6 +13,12 @@ visible. A possible match does not certify an exact edition or authenticity.
 During beta, authenticated accounts can access observed pricing research without
 receiving a paid entitlement. No billing integration is active.
 
+Translate one registered Brand filter into a text query on eBay and Grailed
+when the adapter cannot scope a search by brand. Check normalized brand
+evidence after retrieving the cached batch, before selecting a page. Keep
+provider records intact and omit totals that include unrelated listings.
+This trades some recall for precision when brand metadata is missing.
+
 Photo search runs on the device and ranks only the loaded sample. This avoids
 storing private photos or paying for inference and limits coverage to readable
 thumbnails. Revisit catalogue indexing after image rights and retrieval

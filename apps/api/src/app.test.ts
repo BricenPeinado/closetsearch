@@ -737,6 +737,15 @@ describe("handleRequest", () => {
     });
   });
 
+  it("accepts designer display names and aliases in the brand filter", async () => {
+    for (const name of ["Issey Miyake", "IM", "issey-miyake", "イッセイミヤケ"]) {
+      const url = "/search?brands=" + encodeURIComponent(name);
+      const response = await runRequest(createRequest("GET", url));
+      const hits = JSON.parse(response.body) as SearchResponse;
+      expect(hits.listings.map((item) => item.brand.slug)).toEqual(["issey-miyake"]);
+    }
+  });
+
   it("compares matching Balenciaga boots across sizes without counting high variants as the same piece", async () => {
     const s = await runRequest(createRequest("GET", "/search?q=Balenciaga"));
     const hits = JSON.parse(s.body) as SearchResponse;

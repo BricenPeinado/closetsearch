@@ -746,7 +746,7 @@
           {
             "name": "brands",
             "in": "query",
-            "description": "Comma-separated canonical brand slugs.",
+            "description": "Comma-separated brand slugs, registered designer names or aliases. For one registered label, eBay and Grailed use text search with local brand verification. Filtered marketplace totals are omitted.",
             "schema": {
               "type": "string"
             }
