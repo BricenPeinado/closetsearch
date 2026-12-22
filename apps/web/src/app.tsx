@@ -38,11 +38,13 @@ import {
   Routes,
   useLocation,
   useNavigate,
+  useNavigationType,
   useParams,
   useSearchParams,
 } from "react-router-dom";
 import { fetchJson, sendJson } from "./api-client";
 import { mergeUniqueListings } from "./listing-pagination";
+import { rememberResults, previousResults } from "./search-history-cache";
 import { ListingCard, type ListingCardEngagementContext } from "./components/listing-card";
 import { ListingDetailRoutePage } from "./components/listing-detail-page";
 import { InfiniteScrollSentinel } from "./components/infinite-scroll-sentinel";
@@ -2241,6 +2243,9 @@ function SearchRoutePage({
   const { likedListingIds, toggleLike } = useLikes(session, onAuthFailure);
   const [searchParams] = useSearchParams();
   const searchKey = searchParams.toString();
+  const routeKey = useLocation().key;
+  const fromHistory = useNavigationType() === "POP";
+  const resultsKey = JSON.stringify([routeKey, session?.userId, searchKey]);
   const values = parseSearchFormValues(searchParams);
   const hasActiveSearch = hasActiveSearchValues(values);
   const query = values.query;
@@ -2267,6 +2272,16 @@ function SearchRoutePage({
     }
 
     const controller = new AbortController();
+    const cleanup = () => {
+      controller.abort();
+      pendingPage.current?.abort();
+      pendingPage.current = null;
+    };
+    const cached = fromHistory && reloadCount === 0 ? previousResults(resultsKey) : undefined;
+    if (cached) {
+      setState({ isLoadingMore: false, response: cached, status: "success" });
+      return cleanup;
+    }
     const requestParams = createSearchParams(values);
     requestParams.set("pageSize", String(searchResultsPageSize));
 
@@ -2274,6 +2289,8 @@ function SearchRoutePage({
 
     void fetchJson<SearchResponse>("/search?" + requestParams.toString(), controller.signal)
       .then((response) => {
+        if (controller.signal.aborted) return;
+        rememberResults(resultsKey, response);
         setState({
           isLoadingMore: false,
           response,
@@ -2292,12 +2309,8 @@ function SearchRoutePage({
         });
       });
 
-    return () => {
-      controller.abort();
-      pendingPage.current?.abort();
-      pendingPage.current = null;
-    };
-  }, [hasActiveSearch, reloadCount, searchKey]);
+    return cleanup;
+  }, [hasActiveSearch, reloadCount, resultsKey, fromHistory]);
 
   useEffect(() => {
     if (
@@ -2397,17 +2410,17 @@ function SearchRoutePage({
       .then((response) => {
         if (controller.signal.aborted) return;
         pendingPage.current = null;
-        setState((currentState) => ({
+        const merged = {
+          ...response,
+          listings: mergeUniqueListings(state.response!.listings, response.listings),
+        };
+        rememberResults(resultsKey, merged);
+        setState({
           isLoadingMore: false,
           loadMoreErrorMessage: undefined,
-          response: currentState.response
-            ? {
-                ...response,
-                listings: mergeUniqueListings(currentState.response.listings, response.listings),
-              }
-            : response,
+          response: merged,
           status: "success",
-        }));
+        });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;

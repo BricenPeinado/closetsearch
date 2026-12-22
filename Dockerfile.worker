@@ -12,7 +12,7 @@ COPY . .
 RUN corepack pnpm install --frozen-lockfile \
   && corepack pnpm --filter @closetsearch/api... build
 
-FROM node:${NODE_VERSION}-alpine3.23 AS dependencies
+FROM node:${NODE_VERSION}-alpine3.25 AS dependencies
 WORKDIR /workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
@@ -23,7 +23,7 @@ RUN corepack enable && corepack prepare pnpm@10.0.0 --activate \
 
 # Copy the runtime binary and production packages only. The package manager,
 # test harnesses and frontend toolchain do not belong in the deployed image.
-FROM alpine:3.23 AS runtime
+FROM alpine:3.25 AS runtime
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates libstdc++ \
   && addgroup -g 1000 node && adduser -D -G node -u 1000 node
 COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
