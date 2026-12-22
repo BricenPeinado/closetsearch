@@ -15,6 +15,31 @@ const quote: ExchangeRateQuote = {
 };
 
 describe("exchangeRateService", () => {
+  it("uses the same currency scale as ingestion and rejects conflicting precision", () => {
+    const isk = { amount: 12000, currency: "ISK" };
+    const rate = { ...quote, baseCurrency: "ISK", quoteCurrency: "USD", rate: "0.0075" };
+    expect(convertMoneyWithQuote(isk, rate)).toMatchObject({
+      sourceAmountMinor: 12000,
+      amountMinor: 9000,
+    });
+    expect(convertMoneyWithQuote({ ...isk, fractionDigits: 2 }, rate)).toBeUndefined();
+    expect(convertMoneyWithQuote({ ...isk, amountMinor: 11999 }, rate)).toBeUndefined();
+    expect(convertMoneyWithQuote({ ...isk, amount: 12000.5 }, rate)).toBeUndefined();
+  });
+
+  it("does not cache quotes without source and time", async () => {
+    const getRate = vi
+      .fn()
+      .mockResolvedValueOnce({ ...quote, source: " " })
+      .mockResolvedValueOnce({ ...quote, fetchedAt: "invalid" })
+      .mockResolvedValueOnce(quote);
+    const service = new ExchangeRateService({ provider: { getRate } });
+    const price = { amount: 180, currency: "USD" };
+    await expect(service.convert(price, "EUR")).resolves.toBeUndefined();
+    await expect(service.convert(price, "EUR")).resolves.toBeUndefined();
+    await expect(service.convert(price, "EUR")).resolves.toMatchObject({ amount: 165 });
+    expect(getRate).toHaveBeenCalledTimes(3);
+  });
   it("coalesces FX lookups and rejects stale quotes and unsupported currency inputs", async () => {
     const now = () => Date.parse("2026-06-16T15:00:00Z");
     const request = vi.fn(async () =>

@@ -55,8 +55,10 @@ ports and run Chromium.
   or pricing evidence. Always confirm fit and measurements with the seller.
 - Price comparisons use item asks before shipping, duties, taxes or proxy fees.
   Supported non-USD prices can use [ECB rates via Frankfurter](https://frankfurter.dev/).
-  Only currency codes are sent. Set `FX_ENABLED=false` to opt out. Failed
-  lookups leave the original currency visible. Quotes are indicative daily
+  Only currency codes are sent. Set `FX_ENABLED=false` to opt out of lookups.
+  When a lookup fails, a saved conversion can be used if its source and date
+  are present and the rate reproduces the price from the current original
+  amount. Otherwise only the original price appears. Quotes are indicative daily
   reference rates, not checkout rates.
   Price sorting applies conversions before selecting a page from the current
   marketplace batches. Unconverted currencies follow in separate groups.

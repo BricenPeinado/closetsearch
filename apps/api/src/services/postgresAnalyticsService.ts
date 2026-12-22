@@ -1,3 +1,4 @@
+import { getCurrencyFractionDigits } from "@closetsearch/shared";
 import type {
   AnalyticsDisclaimer,
   AnalyticsOverview,
@@ -62,17 +63,6 @@ function asIsoString(value: Date | string) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-const zeroFractionCurrencies = new Set(["CLP", "JPY", "KRW", "VND"]);
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "OMR", "TND"]);
-
-function currencyFractionDigits(currency: string) {
-  if (zeroFractionCurrencies.has(currency)) {
-    return 0;
-  }
-
-  return threeFractionCurrencies.has(currency) ? 3 : 2;
-}
-
 function moneyMajorUnits(value: string | number | bigint, currency: string) {
   const minor = Number(value);
 
@@ -80,7 +70,7 @@ function moneyMajorUnits(value: string | number | bigint, currency: string) {
     return undefined;
   }
 
-  return minor / 10 ** currencyFractionDigits(currency);
+  return minor / 10 ** getCurrencyFractionDigits(currency);
 }
 
 function listingType(value: string): ListingType {

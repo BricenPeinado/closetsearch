@@ -1,13 +1,13 @@
-import type { ConvertedMoney, Listing, Money } from "@closetsearch/shared";
-
-export interface ExchangeRateQuote {
-  baseCurrency: string;
-  fetchedAt: string;
-  quoteCurrency: string;
-  rate: string;
-  source: string;
-}
-
+import {
+  convertMoneyWithQuote,
+  isUsableExchangeRate,
+  listedConversion,
+  type ConvertedMoney,
+  type ExchangeRateQuote,
+  type Listing,
+  type Money,
+} from "@closetsearch/shared";
+export { convertMoneyWithQuote, type ExchangeRateQuote };
 export interface ExchangeRateProvider {
   getRate(baseCurrency: string, quoteCurrency: string): Promise<ExchangeRateQuote | undefined>;
 }
@@ -27,97 +27,8 @@ interface CachedRate {
 const defaultCacheTtlMs = 60 * 60 * 1_000;
 const defaultMaxStalenessMs = 36 * 60 * 60 * 1_000;
 
-const currencyFractionDigits: Record<string, number> = {
-  BHD: 3,
-  CLP: 0,
-  IQD: 3,
-  JPY: 0,
-  JOD: 3,
-  KRW: 0,
-  KWD: 3,
-  OMR: 3,
-  TND: 3,
-  VND: 0,
-};
-
 function normalizeCurrency(value: string) {
   return value.trim().toUpperCase();
-}
-
-function fractionDigitsForCurrency(currency: string) {
-  return currencyFractionDigits[normalizeCurrency(currency)] ?? 2;
-}
-
-function parsePositiveDecimal(value: string) {
-  const normalizedValue = value.trim();
-
-  if (!/^\d+(?:\.\d+)?$/.test(normalizedValue)) {
-    return undefined;
-  }
-
-  const [integerPart, fractionalPart = ""] = normalizedValue.split(".");
-  const denominator = 10n ** BigInt(fractionalPart.length);
-  const numerator = BigInt(`${integerPart}${fractionalPart}`);
-
-  if (numerator <= 0n) {
-    return undefined;
-  }
-
-  return { denominator, numerator };
-}
-
-function toMinorAmount(money: Money) {
-  if (typeof money.amountMinor === "number" && Number.isSafeInteger(money.amountMinor)) {
-    return money.amountMinor;
-  }
-
-  const fractionDigits = money.fractionDigits ?? fractionDigitsForCurrency(money.currency);
-  const amountMinor = Math.round(money.amount * 10 ** fractionDigits);
-
-  return Number.isSafeInteger(amountMinor) ? amountMinor : undefined;
-}
-
-export function convertMoneyWithQuote(
-  money: Money,
-  quote: ExchangeRateQuote,
-): ConvertedMoney | undefined {
-  const sourceCurrency = normalizeCurrency(money.currency);
-  const targetCurrency = normalizeCurrency(quote.quoteCurrency);
-  const amountMinor = toMinorAmount(money);
-  const parsedRate = parsePositiveDecimal(quote.rate);
-
-  if (
-    sourceCurrency !== normalizeCurrency(quote.baseCurrency) ||
-    amountMinor === undefined ||
-    amountMinor < 0 ||
-    !parsedRate
-  ) {
-    return undefined;
-  }
-
-  const sourceFractionDigits = money.fractionDigits ?? fractionDigitsForCurrency(sourceCurrency);
-  const targetFractionDigits = fractionDigitsForCurrency(targetCurrency);
-  const numerator =
-    BigInt(amountMinor) * parsedRate.numerator * 10n ** BigInt(targetFractionDigits);
-  const denominator = parsedRate.denominator * 10n ** BigInt(sourceFractionDigits);
-  const roundedMinor = (numerator + denominator / 2n) / denominator;
-  const convertedMinor = Number(roundedMinor);
-
-  if (!Number.isSafeInteger(convertedMinor)) {
-    return undefined;
-  }
-
-  return {
-    amount: convertedMinor / 10 ** targetFractionDigits,
-    amountMinor: convertedMinor,
-    currency: targetCurrency,
-    exchangeRate: quote.rate,
-    exchangeRateSource: quote.source,
-    exchangeRateTimestamp: quote.fetchedAt,
-    fractionDigits: targetFractionDigits,
-    sourceAmountMinor: amountMinor,
-    sourceCurrency,
-  };
 }
 
 export class ExchangeRateService {
@@ -164,7 +75,7 @@ export class ExchangeRateService {
         quote &&
         normalizeCurrency(quote.baseCurrency) === baseCurrency &&
         normalizeCurrency(quote.quoteCurrency) === quoteCurrency &&
-        parsePositiveDecimal(quote.rate)
+        isUsableExchangeRate(quote)
       ) {
         this.cache.set(key, {
           cachedAt: now,
@@ -300,14 +211,7 @@ export function compareDisplayPrices(
   const price = (item: Listing) => {
     const original = item.pricing?.original ?? item.price;
     if (original.currency === target) return original;
-    const quote = [item.pricing?.display, item.pricing?.comparison].find(
-      (value) =>
-        value &&
-        value.currency === target &&
-        value.sourceCurrency === original.currency &&
-        (original.amountMinor === undefined || value.sourceAmountMinor === original.amountMinor),
-    );
-    return quote ?? original;
+    return listedConversion(item, target) ?? original;
   };
   const a = price(left),
     b = price(right);
@@ -335,14 +239,9 @@ export async function applyDisplayCurrency(
   return Promise.all(
     listings.map(async (listing) => {
       const original = listing.pricing?.original ?? listing.price;
-      const existing = listing.pricing?.display;
       const display =
         (await service.convert(original, normalizedDisplayCurrency)) ??
-        (existing?.currency === normalizedDisplayCurrency &&
-        existing.sourceCurrency === original.currency &&
-        existing.sourceAmountMinor === original.amountMinor
-          ? existing
-          : undefined);
+        listedConversion(listing, normalizedDisplayCurrency);
 
       return {
         ...listing,

@@ -1,3 +1,4 @@
+import { verifiedConversion } from "@closetsearch/shared";
 import type {
   Brand,
   ConvertedMoney,
@@ -483,8 +484,8 @@ function sanitizePricing(value: unknown, legacyPrice: Money): ListingPricing | n
 
   return {
     original,
-    comparison,
-    display,
+    comparison: comparison && verifiedConversion(original, comparison, comparison.currency),
+    display: display && verifiedConversion(original, display, display.currency),
     shipping,
     landed,
   };

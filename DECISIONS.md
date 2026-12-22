@@ -29,6 +29,12 @@ pages. Pause automatic loading when a batch contributes nothing new. This
 keeps request volume bounded while letting a shopper continue. Stop a source
 that repeats a position within a scan and report degraded coverage.
 
+Use the provider currency scale for ingestion, stored prices, filters and
+display. Recompute a saved conversion from its original amount and rate
+before using it. Reject a conflicting conversion while retaining the
+original ask. Apply the same fallback to price ordering and display so an
+outage cannot hide the USD amount that determined an offer's rank.
+
 Keep color and material evidence through normalization, search and pricing.
 In the comparison view, allow missing attributes but reject conflicts. For
 deal screening, separate unknown variants from known ones so unsupported

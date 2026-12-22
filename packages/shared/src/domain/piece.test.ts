@@ -72,6 +72,31 @@ it("rejects conflicting material and color variants across structured fields and
   expect(offers.map((offer) => offer.id)).toEqual(["match"]);
 });
 
+it("excludes a superseded price or invalid rate from same-piece USD research", () => {
+  const original = { currency: "JPY", amount: 20000 };
+  const comparison = {
+    amount: 130,
+    currency: "USD",
+    exchangeRate: "0.0065",
+    exchangeRateSource: "fixture",
+    exchangeRateTimestamp: "2026-12-20",
+    sourceAmountMinor: 20000,
+    sourceCurrency: "JPY",
+  };
+  const item = listing("yen", 20000, { price: original, pricing: { original, comparison } });
+  expect(usdCents(item)).toBe(13000);
+  for (const change of [
+    { sourceAmountMinor: 18000 },
+    { amount: 120 },
+    { exchangeRate: "Infinity" },
+    { exchangeRateSource: " " },
+  ]) {
+    expect(
+      usdCents({ ...item, pricing: { original, comparison: { ...comparison, ...change } } }),
+    ).toBeUndefined();
+  }
+});
+
 it("deduplicates, separates variants and sorts by verified USD amounts only", () => {
   const original = { currency: "JPY", amount: 45000, amountMinor: 45000 };
   const item = listing("a", 420);

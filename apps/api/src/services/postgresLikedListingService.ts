@@ -1,3 +1,4 @@
+import { getCurrencyFractionDigits } from "@closetsearch/shared";
 import type {
   Brand,
   LikedListing,
@@ -45,20 +46,9 @@ interface LikedListingRow extends QueryResultRow {
   user_id: string;
 }
 
-const zeroFractionCurrencies = new Set(["CLP", "JPY", "KRW", "VND"]);
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "OMR", "TND"]);
-
-function fractionDigits(currency: string) {
-  if (zeroFractionCurrencies.has(currency)) {
-    return 0;
-  }
-
-  return threeFractionCurrencies.has(currency) ? 3 : 2;
-}
-
 function money(amountMinor: string | number | bigint, currency: string): Money {
   const exactMinor = Number(BigInt(amountMinor));
-  const digits = fractionDigits(currency);
+  const digits = getCurrencyFractionDigits(currency);
 
   return {
     amount: exactMinor / 10 ** digits,

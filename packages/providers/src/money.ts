@@ -1,26 +1,5 @@
-import type { Money } from "@closetsearch/shared";
-
-const zeroFractionCurrencies = new Set([
-  "BIF",
-  "CLP",
-  "DJF",
-  "GNF",
-  "ISK",
-  "JPY",
-  "KMF",
-  "KRW",
-  "PYG",
-  "RWF",
-  "UGX",
-  "VND",
-  "VUV",
-  "XAF",
-  "XOF",
-  "XPF",
-]);
-
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
-
+import { getCurrencyFractionDigits, type Money } from "@closetsearch/shared";
+export { getCurrencyFractionDigits };
 export function normalizeCurrencyCode(value: unknown): string | undefined {
   if (typeof value !== "string") {
     return undefined;
@@ -28,18 +7,6 @@ export function normalizeCurrencyCode(value: unknown): string | undefined {
 
   const currency = value.trim().toUpperCase();
   return /^[A-Z]{3}$/.test(currency) ? currency : undefined;
-}
-
-export function getCurrencyFractionDigits(currency: string): number {
-  if (zeroFractionCurrencies.has(currency)) {
-    return 0;
-  }
-
-  if (threeFractionCurrencies.has(currency)) {
-    return 3;
-  }
-
-  return 2;
 }
 
 function decimalStringToMinor(value: string, fractionDigits: number) {

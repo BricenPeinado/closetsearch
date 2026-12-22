@@ -10,6 +10,7 @@
 - [x] Check catalog prices and availability on detail visits and handle removed listings
 - [x] Preserve provider color and material and separate pricing evidence for different variants
 - [x] Default foreign-currency display to sourced USD when a quote is available
+- [x] Verify stored conversions and keep fallback prices consistent across display, ranking and comparison
 - [x] Make market research free to accounts and separate sold and asking evidence
 - [x] Link the observations behind each deal's median and range, with source and time
 - [x] Rank loaded listings on device, bound thumbnail requests and restore photo order on Back

@@ -1,4 +1,5 @@
 import { brandFromTitle, resolveCanonicalBrand } from "./brand-registry.js";
+import { listedConversion } from "./currency.js";
 import type { Listing, Money } from "./listing.js";
 import { readTaggedSize } from "./tagged-size.js";
 
@@ -146,16 +147,7 @@ export function pieceOffers(target: Listing, candidates: Listing[]) {
 export function usdPrice(item: Listing): Money | undefined {
   const original = item.pricing?.original ?? item.price;
   if (original.currency === "USD") return original;
-  return [item.pricing?.display, item.pricing?.comparison].find(
-    (q) =>
-      q &&
-      q.currency === "USD" &&
-      q.sourceCurrency === original.currency &&
-      (original.amountMinor === undefined || q.sourceAmountMinor === original.amountMinor) &&
-      !!q.exchangeRateSource &&
-      Number.isFinite(Date.parse(q.exchangeRateTimestamp)) &&
-      Number(q.exchangeRate) > 0,
-  );
+  return listedConversion(item, "USD");
 }
 
 export function usdCents(item: Listing) {

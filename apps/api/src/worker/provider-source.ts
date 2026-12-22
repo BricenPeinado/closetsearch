@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Provider, ProviderFailure, ProviderSearchQuery } from "@closetsearch/providers";
+import { getCurrencyFractionDigits } from "@closetsearch/shared";
 import type {
   ConvertedMoney,
   Listing,
@@ -31,30 +32,13 @@ interface ProviderContinuation {
   page?: number;
 }
 
-const zeroFractionCurrencies = new Set(["CLP", "JPY", "KRW", "VND"]);
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "OMR", "TND"]);
-
-function fractionDigits(currency: string) {
-  const normalizedCurrency = currency.trim().toUpperCase();
-
-  if (zeroFractionCurrencies.has(normalizedCurrency)) {
-    return 0;
-  }
-
-  if (threeFractionCurrencies.has(normalizedCurrency)) {
-    return 3;
-  }
-
-  return 2;
-}
-
 function exactMoney(money: Money | undefined): ExactMoneyInput | undefined {
   if (!money) {
     return undefined;
   }
 
   const currency = money.currency.trim().toUpperCase();
-  const digits = money.fractionDigits ?? fractionDigits(currency);
+  const digits = money.fractionDigits ?? getCurrencyFractionDigits(currency);
   const amountMinor = money.amountMinor ?? Math.round(money.amount * 10 ** digits);
 
   if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(amountMinor) || amountMinor < 0) {

@@ -1,3 +1,11 @@
+export {
+  convertMoneyWithQuote,
+  getCurrencyFractionDigits,
+  isUsableExchangeRate,
+  listedConversion,
+  verifiedConversion,
+  type ExchangeRateQuote,
+} from "./domain/currency.js";
 export { pieceIdentity, pieceOffers, usdCents, usdPrice } from "./domain/piece.js";
 export { readTaggedSize } from "./domain/tagged-size.js";
 export { brandFromTitle, registeredBrand } from "./domain/brand-registry.js";
