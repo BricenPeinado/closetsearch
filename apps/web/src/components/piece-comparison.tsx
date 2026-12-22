@@ -9,35 +9,60 @@ import {
   type SearchResponse,
 } from "@closetsearch/shared";
 import { fetchJson } from "../api-client";
+import { mergeUniqueListings } from "../listing-pagination";
 import { formatMoney } from "../product-formatting";
+import { ListingPhoto } from "./listing-photo";
 
 export function PieceComparison({ listing, locale }: { listing: Listing; locale: string }) {
   const identity = pieceIdentity(listing.brand.name, listing.translatedTitle ?? listing.title);
   const query = identity?.query;
   const [result, setResult] = useState<SearchResponse>();
   const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [cursor, setCursor] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [sameSize, setSameSize] = useState(false);
   useEffect(() => {
     if (!query) return;
     const controller = new AbortController();
     setFailed(false);
-    setResult(undefined);
+    setBusy(true);
     const params = new URLSearchParams({
       q: query,
       listingType: "buy_now",
       marketScope: "active",
       pageSize: "48",
     });
+    if (cursor) params.set("cursor", cursor);
     void fetchJson<SearchResponse>("/search?" + params, controller.signal)
       .then((response) => {
-        if (!controller.signal.aborted) setResult(response);
+        if (controller.signal.aborted) return;
+        setResult((previous) => {
+          if (!previous || !cursor) return response;
+          const providers = new Map(previous.providers?.map((p) => [p.providerId, p]));
+          for (const p of response.providers ?? []) {
+            if (
+              !providers.get(p.providerId)?.degraded &&
+              providers.get(p.providerId)?.status !== "failure"
+            )
+              providers.set(p.providerId, p);
+          }
+          return {
+            ...response,
+            providers: [...providers.values()],
+            listings: mergeUniqueListings(previous.listings, response.listings),
+          };
+        });
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [query, attempt]);
+  }, [query, attempt, cursor]);
+  const next = result?.pagination?.hasMore ? result.pagination.nextCursor : undefined;
   const matches = pieceOffers(listing, result?.listings ?? []);
   const offers = sameSize
     ? matches.filter(
@@ -71,7 +96,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
       </div>
       {!query ? (
         <p>We need a more specific model name to compare this piece.</p>
-      ) : failed ? (
+      ) : failed && !result ? (
         <p role="alert">
           We couldn’t check other listings.{" "}
           <button
@@ -94,7 +119,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
         <>
           <p role="status">
             {savings
-              ? "Lowest matching ask is " +
+              ? "Lowest matching price checked is " +
                 formatMoney({ amount: savings / 100, currency: "USD" }, locale) +
                 " less. "
               : ""}
@@ -108,16 +133,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
               return (
                 <li key={item.id}>
                   <Link to={"/listings/" + encodeURIComponent(item.id)} state={{ listing: item }}>
-                    <img
-                      width="64"
-                      height="72"
-                      alt=""
-                      loading="lazy"
-                      src={item.imageUrl}
-                      onError={(e) => {
-                        e.currentTarget.src = "/listing-placeholder.svg";
-                      }}
-                    />
+                    <ListingPhoto listing={item} src={item.imageUrl} compact />
                     <span>
                       <strong>{item.title}</strong>
                       <small>
@@ -148,6 +164,24 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
       )}
       {result?.providers?.some((p) => p.status === "failure" || p.degraded) ? (
         <small>Some marketplaces couldn’t be checked.</small>
+      ) : null}
+      {result && failed ? (
+        <p role="alert">Couldn’t check more listings. Your previous matches are still here.</p>
+      ) : null}
+      {next && (busy || failed || next !== cursor) ? (
+        <div className="piece-compare__more">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy}
+            onClick={() => {
+              if (failed) setAttempt((n) => n + 1);
+              else setCursor(next);
+            }}
+          >
+            {busy ? "Checking listings…" : failed ? "Retry comparison" : "Check more listings"}
+          </button>
+        </div>
       ) : null}
       <Link
         className="piece-compare__all"

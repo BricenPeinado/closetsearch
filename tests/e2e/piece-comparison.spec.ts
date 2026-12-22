@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import type { Listing, SearchResponse } from "@closetsearch/shared";
 
 test("brand search → model offers → same tagged size → another detail", async ({ page }) => {
   await page.goto("/");
@@ -29,4 +30,85 @@ test("brand search → model offers → same tagged size → another detail", as
   ).toBeVisible();
   await page.reload();
   await expect(panel.locator("li")).toHaveCount(2);
+});
+
+test("keeps selected size, deduplicates and sorts USD offers after a failed next page", async ({
+  page,
+}) => {
+  const api = "http://127.0.0.1:4400";
+  const samples = (await (
+    await page.request.get(api + "/search?q=Balenciaga")
+  ).json()) as SearchResponse;
+  function fixture(index: number, providerId: string, name: string): Listing {
+    const item = samples.listings[index];
+    return {
+      ...item,
+      id: providerId + ":test-" + index,
+      providerId,
+      providerListingId: "test-" + index,
+      source: { id: providerId, name },
+      attribution: undefined,
+      sourceUrl: "https://example.invalid/" + providerId + "/" + index,
+    };
+  }
+  const target = fixture(0, "ebay", "eBay");
+  const first = fixture(1, "grailed", "Grailed");
+  const differentSize = fixture(2, "depop", "Depop");
+  const japan = fixture(1, "mercari-jp", "Mercari Japan");
+  japan.price = { amount: 45000, amountMinor: 45000, currency: "JPY", fractionDigits: 0 };
+  japan.pricing = {
+    original: japan.price,
+    display: {
+      amount: 300,
+      amountMinor: 30000,
+      currency: "USD",
+      fractionDigits: 2,
+      sourceCurrency: "JPY",
+      sourceAmountMinor: 45000,
+      exchangeRate: "0.0066666667",
+      exchangeRateSource: "test",
+      exchangeRateTimestamp: "2026-12-22T00:00:00Z",
+    },
+  };
+  let attempts = 0;
+  const externalRequests: string[] = [];
+  await page.route(/^https:\/\//, (route) => {
+    externalRequests.push(route.request().url());
+    return route.abort();
+  });
+  await page.route(api + "/search?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("q") === "Balenciaga")
+      return route.fulfill({ json: { ...samples, listings: [target] } });
+    const next = params.get("cursor") === "more-offers";
+    if (next && ++attempts === 1)
+      return route.fulfill({ status: 502, json: { error: "search_unavailable" } });
+    return route.fulfill({
+      json: {
+        ...samples,
+        listings: next ? [first, japan, differentSize] : [target, first, differentSize],
+        pagination: next
+          ? { page: 2, pageSize: 48, hasMore: false }
+          : { page: 1, pageSize: 48, hasMore: true, nextCursor: "more-offers" },
+      },
+    });
+  });
+  await page.goto("/search?q=Balenciaga");
+  await page.locator(".listing-card__link").first().click();
+  const panel = page.getByRole("region", { name: "Compare prices" });
+  await panel.getByRole("button", { name: "Size 42 only" }).click();
+  const offers = panel.locator("li");
+  await expect(offers).toHaveCount(1);
+  await panel.getByRole("button", { name: "Check more listings" }).click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(offers.first()).toContainText("Grailed");
+  await panel.getByRole("button", { name: "Retry comparison" }).click();
+  await expect(offers).toHaveCount(2);
+  await expect(offers.first()).toContainText("Mercari Japan");
+  await expect(offers.first()).toContainText("$300.00");
+  await expect(offers.first()).toContainText("45,000");
+  await expect(offers.last()).toContainText("Grailed");
+  await expect(panel).toContainText("$120.00 less");
+  await expect(panel.getByRole("button", { name: "Check more listings" })).toHaveCount(0);
+  expect(externalRequests.filter((url) => url.includes("mock.closetsearch.dev"))).toEqual([]);
 });

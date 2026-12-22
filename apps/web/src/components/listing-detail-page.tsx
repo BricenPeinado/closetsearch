@@ -23,6 +23,7 @@ import { PriceTrendPanel } from "./price-trend-panel";
 import { PieceComparison } from "./piece-comparison";
 import { ResaleCalculator } from "./resale-calculator";
 import { MarketLinks } from "./market-links";
+import { ListingPhoto } from "./listing-photo";
 
 const fallbackImageUrl = "/listing-placeholder.svg";
 
@@ -103,11 +104,10 @@ function ListingGallery({ listing }: { listing: ListingWithContext }) {
   return (
     <section aria-label="Listing images" className="listing-gallery">
       <div className="listing-gallery__hero">
-        <img
-          alt={listing.title}
+        <ListingPhoto
+          priority
+          listing={listing}
           className="listing-gallery__hero-image"
-          decoding="async"
-          onError={() => setSelectedImage(fallbackImageUrl)}
           src={selectedImage}
         />
       </div>

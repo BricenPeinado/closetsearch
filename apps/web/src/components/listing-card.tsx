@@ -10,7 +10,7 @@ import { rememberListingForDetail } from "../listing-detail-data";
 import { formatMoney } from "../product-formatting";
 import { observeContinuousListingView } from "../listing-view-observer";
 
-const fallbackImageUrl = "/listing-placeholder.svg";
+import { ListingPhoto } from "./listing-photo";
 
 function formatListingType(listing: Listing) {
   if (listing.listingType === "auction") {
@@ -51,7 +51,6 @@ export function ListingCard({
   const cardReference = useRef<HTMLElement>(null);
   const metadata = [listing.category, listing.size, listing.condition].filter(Boolean).join(" • ");
   const [isSubmittingLike, setIsSubmittingLike] = useState(false);
-  const [imageSource, setImageSource] = useState(listing.imageUrl || fallbackImageUrl);
   const riskSignal =
     import.meta.env.VITE_EXPERIMENTAL_METADATA_SIGNALS === "true" ? listing.riskSignal : undefined;
   const hasListingTypeBadge = listing.listingType !== "unknown";
@@ -205,14 +204,7 @@ export function ListingCard({
           {hasListingTypeBadge ? (
             <span className="listing-card__type-badge">{formatListingType(listing)}</span>
           ) : null}
-          <img
-            alt={listing.title}
-            className="listing-card__image"
-            decoding="async"
-            loading="lazy"
-            onError={() => setImageSource(fallbackImageUrl)}
-            src={imageSource}
-          />
+          <ListingPhoto listing={listing} src={listing.imageUrl} className="listing-card__image" />
           {status !== "unknown" ? (
             <span className={`listing-card__status listing-card__status--${status}`}>{status}</span>
           ) : null}

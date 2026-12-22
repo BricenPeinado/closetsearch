@@ -20,7 +20,9 @@ ports and run Chromium.
   also deduplicates against all loaded listings. Earlier overlap can reappear
   for clients that use the API directly. An unavailable remaining source
   pauses pagination for a manual retry instead of looping.
-- Comparisons request up to 48 candidate listings in a targeted search.
+- Comparisons request up to 48 candidates per page in a targeted search.
+  Use Check more listings to include additional pages. A failed page can
+  be retried without losing earlier offers or the selected size.
   Titles are normalized for designer aliases, size tokens and garment plurals.
   Match keys retain model and variant terms. Listings may differ in fit,
   condition and unreported details. Review the source. Auction bids, known
