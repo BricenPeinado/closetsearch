@@ -49,6 +49,7 @@ import { ListingCard, type ListingCardEngagementContext } from "./components/lis
 import { ListingDetailRoutePage } from "./components/listing-detail-page";
 import { InfiniteScrollSentinel } from "./components/infinite-scroll-sentinel";
 import { VisualSearch } from "./components/visual-search";
+import { PriceEvidence } from "./components/price-evidence";
 import { ResaleCalculator } from "./components/resale-calculator";
 import { MarketLinks } from "./components/market-links";
 import { ScrollPositionRestoration } from "./components/scroll-position-restoration";
@@ -3029,7 +3030,10 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
           {state.brandSummaries.length > 0 ? (
             <div className="analytics-card-grid">
               {state.brandSummaries.map((summary) => (
-                <article key={summary.brand} className="analytics-data-card">
+                <article
+                  key={summary.brand + ":" + summary.range.currency}
+                  className="analytics-data-card"
+                >
                   <div className="analytics-data-card__header">
                     <div>
                       <p className="eyebrow">{summary.brand}</p>
@@ -3078,7 +3082,10 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
           {state.categorySummaries.length > 0 ? (
             <div className="analytics-card-grid">
               {state.categorySummaries.map((summary) => (
-                <article key={summary.category} className="analytics-data-card">
+                <article
+                  key={summary.category + ":" + summary.range.currency}
+                  className="analytics-data-card"
+                >
                   <div className="analytics-data-card__header">
                     <div>
                       <p className="eyebrow">{summary.category}</p>
@@ -3181,6 +3188,7 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
                       Seen {formatRecentSearchDate(signal.observedAt)}
                     </span>
                   </div>
+                  <PriceEvidence signal={signal} />
                   <ResaleCalculator
                     amount={signal.currentPrice}
                     currency={signal.currentCurrency}

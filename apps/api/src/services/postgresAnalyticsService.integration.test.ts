@@ -212,7 +212,18 @@ describe("PostgreSQL observed analytics", () => {
     expect((await service.getUnderpricedSignals()).signals).toEqual([]);
     await insert("fourth", "Black", "Leather");
     expect((await service.getUnderpricedSignals()).signals).toMatchObject([
-      { basis: "confirmed_sold", comparableCount: 4, currentPrice: 200, observedMedianPrice: 400 },
+      {
+        basis: "confirmed_sold",
+        comparableCount: 4,
+        currentPrice: 200,
+        observedMedianPrice: 400,
+        evidence: [
+          { position: "low", listingId: "fixture-provider:fourth", price: 400 },
+          { position: "middle", listingId: "fixture-provider:sale-0", price: 400 },
+          { position: "middle", listingId: "fixture-provider:sale-1", price: 400 },
+          { position: "high", listingId: "fixture-provider:sale-2", price: 400 },
+        ],
+      },
     ]);
     // A same-price metadata correction must change eligibility without a new sale.
     await insert("fourth", "White", "Suede");

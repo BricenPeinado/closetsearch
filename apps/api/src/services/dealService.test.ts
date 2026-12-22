@@ -48,6 +48,44 @@ describe("free deal discovery", () => {
     });
     expect(findDeals([...active, ...sold.slice(0, 3)], now)).toEqual([]);
   });
+  it("shows only the other asks used for the range and median, excluding each candidate", () => {
+    const rows = [400, 200, 550, 450, 500].map((price) => row(price));
+    const deals = findDeals(rows, now);
+    expect(deals.map((deal) => deal.evidence?.map((peer) => peer.price))).toEqual([
+      [400, 450, 500, 550],
+      [200, 450, 500, 550],
+    ]);
+    for (const deal of deals) {
+      expect(deal.evidence?.map((peer) => peer.position)).toEqual([
+        "low",
+        "middle",
+        "middle",
+        "high",
+      ]);
+      expect(deal.evidence?.some((peer) => peer.listingId === deal.listingId)).toBe(false);
+      expect(deal.evidence?.[0]).not.toHaveProperty("sourceUrl");
+    }
+  });
+
+  it("shows the middle sale once for odd samples and identifies actual observation times", () => {
+    const day = 86_400_000;
+    const sales = [560, 600, 500, 490, 700, 410, 480].map((price) =>
+      row(price, { marketStatus: "sold", observedAt: new Date(now - day).toISOString() }),
+    );
+    const [deal] = findDeals([row(200), row(900), ...sales], now);
+    expect(deal.comparableCount).toBe(7);
+    expect(deal.observedMedianPrice).toBe(500);
+    expect(deal.evidence).toMatchObject([
+      { position: "low", price: 410 },
+      {
+        position: "middle",
+        price: 500,
+        listingId: "ebay:500",
+        observedAt: new Date(now - day).toISOString(),
+      },
+      { position: "high", price: 700 },
+    ]);
+  });
   it("requires matching variant evidence before counting a price toward the median", () => {
     const title = "Balenciaga Alaska Snow Boots";
     const candidate = row(200, { title, color: "Black", material: "leather" });

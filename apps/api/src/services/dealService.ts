@@ -68,10 +68,15 @@ export function findDeals(
     if (!useSold && (sold.length || active.length <= threshold)) continue;
     const pool = (useSold ? sold : active).sort(priceOrder);
     const n = pool.length - (useSold ? 0 : 1);
+    // The endpoints and median are auditable without exposing the whole pool
+    // or rescanning a large group for every candidate.
+    const lower = Math.floor((n - 1) / 2);
+    const upper = Math.floor(n / 2);
+    const positions = [...new Set([0, lower, upper, n - 1])];
     for (const [index, item] of active.entries()) {
-      const valueAt = (i: number) =>
-        pool[i + (!useSold && i >= index ? 1 : 0)].normalizedPriceAmount;
-      const median = (valueAt(Math.floor((n - 1) / 2)) + valueAt(Math.floor(n / 2))) / 2;
+      const peerAt = (i: number) => pool[i + (!useSold && i >= index ? 1 : 0)];
+      const valueAt = (i: number) => peerAt(i).normalizedPriceAmount;
+      const median = (valueAt(lower) + valueAt(upper)) / 2;
       const price = item.normalizedPriceAmount;
       if (price > median * 0.85) continue;
       const belowRange = price < valueAt(0);
@@ -90,6 +95,17 @@ export function findDeals(
         currentPrice: price,
         currentCurrency: item.normalizedPriceCurrency,
         comparableCount: n,
+        evidence: positions.map((position) => {
+          const peer = peerAt(position);
+          return {
+            listingId: peer.listingId,
+            listingTitle: peer.title!,
+            source: peer.source,
+            price: peer.normalizedPriceAmount,
+            observedAt: useSold ? peer.observedAt : peer.lastSeenAt,
+            position: position === 0 ? "low" : position === n - 1 ? "high" : "middle",
+          };
+        }),
         comparisonScope: "Model, condition" + (size ? ", size " + size : " (size unknown)"),
         basis,
         label: discount + "% below " + (useSold ? "sold" : "asking") + " median",
@@ -107,8 +123,8 @@ export function findDeals(
           item.condition!.replaceAll("_", " ") +
           " condition. " +
           (useSold
-            ? "Sales from the last 90 days."
-            : "Asking prices from the last 7 days. Sale prices are unavailable."),
+            ? "Sales observed in the last 90 days."
+            : "Asking prices observed in the last 7 days. Sale prices are unavailable."),
       });
     }
   }

@@ -40,6 +40,12 @@ size in the title. Treat EU 42 and 42 EU as equivalent, but leave a bare
 multiple tags visible in general browsing and out of same-size comparisons
 and resale estimates. Never convert sizes across regions.
 
+Show the range endpoints and the one or two observations behind the median
+on each deal card. Use the same sorted group and exclude the candidate from
+its own evidence. This keeps the payload bounded to four comparable rows
+per card, even on widely traded models. Link to normalized catalog entries
+and label the observation time so later price changes remain understandable.
+
 Fetch listing details from the normalized catalog on every open. The search
 grid can keep its scroll position and snapshot, but an older card cannot
 establish current availability or the price used in a resale calculation.

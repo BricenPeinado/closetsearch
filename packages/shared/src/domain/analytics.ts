@@ -81,6 +81,15 @@ export interface UnderpricedListingSignal {
   comparisonScope: string;
   currentCurrency: string;
   currentPrice: number;
+  /** Range endpoints and middle observations, ordered by price in observedCurrency. */
+  evidence?: Array<{
+    listingId: string;
+    listingTitle: string;
+    source: string;
+    price: number;
+    observedAt: string;
+    position: "low" | "middle" | "high";
+  }>;
   id: string;
   imageUrl?: string;
   label: string;

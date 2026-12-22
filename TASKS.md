@@ -11,6 +11,7 @@
 - [x] Preserve provider color and material and separate pricing evidence for different variants
 - [x] Default foreign-currency display to sourced USD when a quote is available
 - [x] Make market research free to accounts and separate sold and asking evidence
+- [x] Link the observations behind each deal's median and range, with source and time
 - [x] Rank loaded listings on device, bound thumbnail requests and restore photo order on Back
 - [ ] Verify real provider pagination, currency quotes and image CORS in staging
 - [ ] Verify cross-market model precision on a reviewed, authorized sample

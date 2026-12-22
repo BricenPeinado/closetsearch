@@ -912,6 +912,9 @@ describe("handleRequest", () => {
       message: expect.stringContaining("Sign in"),
     });
     expect(signedOutBody).not.toHaveProperty("premiumPreviewUsername");
+    const signedOutSignals = await runRequest(createRequest("GET", "/analytics/underpriced"));
+    expect(JSON.parse(signedOutSignals.body)).toMatchObject({ locked: true });
+    expect(JSON.parse(signedOutSignals.body)).not.toHaveProperty("signals");
 
     const usernameOnly = await signupAndGetSession("premiumdemo", "mohaircoat");
     const signedInSnapshot = await runRequest(

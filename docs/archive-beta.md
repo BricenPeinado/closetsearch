@@ -67,7 +67,11 @@ ports and run Chromium.
   one for a deal estimate. Require four distinct other listings.
   Prefer recent confirmed sales (90 days). If one to three sales exist,
   withhold the deal. With no sales, show a separately labeled comparison to
-  other asks from the past seven days. Recheck source availability. Price gaps
+  other asks from the past seven days. Expand the price evidence to review
+  the low, middle and high observations. For an even sample the two middle
+  prices determine the median. Each record links to its catalog entry, which
+  may have changed. Timestamps indicate when Closet Search observed a price.
+  Recheck source availability. Price gaps
   cannot establish profit. The resale calculator on fixed-price listings
   and research cards subtracts the purchase price, a percentage selling fee
   and extra costs from an assumed sale price. Enter amounts in the displayed

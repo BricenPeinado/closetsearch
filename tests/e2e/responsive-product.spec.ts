@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import type { UnderpricedListingSignal } from "@closetsearch/shared";
 import { expect, test, type Page } from "@playwright/test";
 
 const apiUrl = "http://127.0.0.1:4400";
@@ -294,6 +295,91 @@ async function installJapaneseListingFixture(page: Page) {
 test.beforeEach(async ({ context, page }) => {
   await context.route("https://**", (route) => route.abort("blockedbyclient"));
   await installJapaneseListingFixture(page);
+});
+
+test("research explains the sold median and separates unconfirmed asking prices", async ({
+  page,
+}) => {
+  const observedAt = "2026-12-21T20:15:00.000Z";
+  const sold: UnderpricedListingSignal = {
+    id: "fixture-sold",
+    source: "ebay",
+    listingId: "ebay:boots",
+    listingTitle: "Maison Margiela Tabi boots EU 42",
+    label: "40% below sold median",
+    summary: "Four confirmed sales in good condition.",
+    comparisonScope: "Model, condition, size EU 42",
+    comparableCount: 4,
+    currentPrice: 240,
+    currentCurrency: "USD",
+    observedCurrency: "USD",
+    observedAt,
+    observedMedianPrice: 400,
+    observedMinPrice: 300,
+    observedMaxPrice: 600,
+    signalStrength: "below_observed_range",
+    basis: "confirmed_sold",
+    evidence: [300, 350, 450, 600].map((price, i) => ({
+      price,
+      observedAt,
+      position: i === 0 ? "low" : i === 3 ? "high" : "middle",
+      listingId: "grailed:sample-" + i,
+      listingTitle: "Maison Margiela Tabi leather split-toe ankle boots EU 42",
+      source: "grailed",
+    })),
+  };
+  const asks: UnderpricedListingSignal = {
+    ...sold,
+    id: "fixture-asks",
+    listingId: "ebay:coat",
+    listingTitle: "Issey Miyake Pleats coat",
+    basis: "observed_asking",
+    label: "40% below asking median",
+    summary: "Four other asking prices.",
+    comparisonScope: "Model, condition, size M",
+    evidence: sold.evidence?.map((item, i) => ({
+      ...item,
+      listingId: "depop:sample-" + i,
+      source: "depop",
+      listingTitle: "Issey Miyake Pleats coat M",
+    })),
+  };
+  await page.route(apiUrl + "/analytics/**", (route) => {
+    const signals = route.request().url().endsWith("/underpriced") ? [sold, asks] : undefined;
+    return route.fulfill({ json: { locked: false, sampleData: true, signals } });
+  });
+  await page.goto("/analytics");
+  const sales = page.locator(".price-evidence").filter({ hasText: "Review confirmed sales" });
+  await sales.locator("summary").click();
+  await expect(sales).toContainText("Showing 4 of 4 sales in USD");
+  await expect(sales.getByRole("link")).toHaveCount(4);
+  await expect(sales.locator("time").first()).toHaveAttribute("datetime", observedAt);
+  await expect(sales.getByRole("link").nth(1)).toContainText("$350.00");
+  await expect(sales.getByRole("link").nth(2)).toContainText("$450.00");
+  await expect(sales.getByRole("link").nth(2)).toHaveAttribute(
+    "href",
+    "/listings/grailed%3Asample-2",
+  );
+  await expect(sales).not.toContainText("Depop");
+  const asking = page.locator(".price-evidence").filter({ hasText: "Review asking prices" });
+  await asking.locator("summary").click();
+  await expect(asking).toContainText("Showing 4 of 4 asks in USD");
+  await expect(asking).not.toContainText("Grailed");
+  const overflow = await page
+    .locator(".price-evidence")
+    .evaluateAll((nodes) =>
+      nodes.some(
+        (node) =>
+          node.scrollWidth > node.clientWidth + 1 ||
+          node.getBoundingClientRect().right > innerWidth + 1,
+      ),
+    );
+  expect(overflow).toBe(false);
+  const results = await new AxeBuilder({ page })
+    .include(".price-evidence")
+    .withTags(wcagTags)
+    .analyze();
+  expect(results.violations).toEqual([]);
 });
 
 test("search filters adapt between sidebar and touch drawer", async ({ page }, testInfo) => {

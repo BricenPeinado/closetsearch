@@ -1001,7 +1001,7 @@
       "get": {
         "operationId": "getObservedPriceSignals",
         "summary": "Get potential deals for a signed-in account",
-        "description": "Free during beta. Shows the basis and sample size for each comparison. No resale price is guaranteed.",
+        "description": "Free for signed-in accounts during beta. Each comparison uses confirmed sales or other asks. Evidence lists the lowest, middle and highest observations from that group, excluding the candidate. The sample size includes all qualifying peers. No resale price is guaranteed.",
         "tags": ["Analytics"],
         "security": [
           {
@@ -5362,6 +5362,47 @@
                 "premiumAccess": {
                   "type": "object",
                   "additionalProperties": true
+                },
+                "signals": {
+                  "type": "array",
+                  "maxItems": 12,
+                  "items": {
+                    "type": "object",
+                    "required": ["basis", "comparableCount", "observedCurrency", "evidence"],
+                    "properties": {
+                      "basis": { "type": "string", "enum": ["confirmed_sold", "observed_asking"] },
+                      "comparableCount": { "type": "integer", "minimum": 4 },
+                      "observedCurrency": { "type": "string" },
+                      "evidence": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 4,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "listingId",
+                            "listingTitle",
+                            "source",
+                            "price",
+                            "observedAt",
+                            "position"
+                          ],
+                          "properties": {
+                            "listingId": { "type": "string" },
+                            "listingTitle": { "type": "string" },
+                            "source": { "type": "string" },
+                            "price": {
+                              "type": "number",
+                              "description": "Observed price in observedCurrency."
+                            },
+                            "observedAt": { "type": "string", "format": "date-time" },
+                            "position": { "type": "string", "enum": ["low", "middle", "high"] }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               },
               "additionalProperties": true

@@ -406,6 +406,56 @@ body {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.price-evidence {
+  min-width: 0;
+  border-block: 1px solid var(--line);
+  padding-block: 0.8rem;
+}
+.price-evidence summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.price-evidence p {
+  margin: 0.7rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.price-evidence ol {
+  list-style: none;
+  margin: 0.8rem 0;
+  padding: 0;
+}
+.price-evidence li a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.price-evidence li a:hover strong,
+.price-evidence li a:focus-visible strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.price-evidence small {
+  display: block;
+  margin-top: 0.3rem;
+  color: #55514a;
+  line-height: 1.5;
+}
+.price-evidence__amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.price-evidence__amount small {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
 .piece-compare__more {
   margin-top: 1rem;
 }
