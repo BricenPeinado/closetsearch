@@ -1,3 +1,4 @@
+export { pieceIdentity, pieceOffers, usdCents, usdPrice } from "./domain/piece.js";
 export {
   CANONICAL_BRANDS,
   RISK_LEVEL_LABELS,

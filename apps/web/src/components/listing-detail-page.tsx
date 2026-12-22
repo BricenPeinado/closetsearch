@@ -20,6 +20,8 @@ import {
   getPreferredTimeZone,
 } from "../product-formatting";
 import { PriceTrendPanel } from "./price-trend-panel";
+import { PieceComparison } from "./piece-comparison";
+import { MarketLinks } from "./market-links";
 
 const fallbackImageUrl = "/listing-placeholder.svg";
 
@@ -249,13 +251,13 @@ function ListingDetail({
                 note={`Rate ${displayPrice.exchangeRate} from ${displayPrice.exchangeRateSource} · ${formatDateTime(displayPrice.exchangeRateTimestamp, { locale, timeZone })}`}
                 value={formatMoney(displayPrice, locale)}
               />
-            ) : (
+            ) : originalPrice.currency !== "USD" ? (
               <PricingItem
                 label="Converted display price"
                 note="No sourced exchange rate is available."
                 value="Not available"
               />
-            )}
+            ) : null}
             <PricingItem
               label="Shipping"
               note={
@@ -361,24 +363,29 @@ function ListingDetail({
             </section>
           ) : null}
 
-          <div className="listing-detail__handoff">
-            <a
-              className="external-cta"
-              href={externalUrl}
-              onClick={recordOutboundOpen}
-              rel={listing.attribution?.affiliate ? "noreferrer sponsored" : "noreferrer"}
-              target="_blank"
-            >
-              {externalLabel} <span aria-hidden="true">↗</span>
-            </a>
-            <p>
-              You are leaving ClosetSearch. Confirm availability, total cost, seller terms, and
-              marketplace protections before purchasing.
-            </p>
-          </div>
+          {listing.providerId === "mock" || listing.source.isMock ? (
+            <MarketLinks query={displayTitle} preview />
+          ) : (
+            <div className="listing-detail__handoff">
+              <a
+                className="external-cta"
+                href={externalUrl}
+                onClick={recordOutboundOpen}
+                rel={listing.attribution?.affiliate ? "noreferrer sponsored" : "noreferrer"}
+                target="_blank"
+              >
+                {externalLabel} <span aria-hidden="true">↗</span>
+              </a>
+              <p>
+                You are leaving ClosetSearch. Confirm availability, total cost, seller terms, and
+                marketplace protections before purchasing.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
+      <PieceComparison key={listing.id} listing={listing} locale={locale} />
       {translatedDescription || originalDescription ? (
         <section aria-labelledby="listing-description-heading" className="listing-description">
           <div className="section-heading">

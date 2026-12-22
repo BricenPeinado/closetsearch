@@ -144,7 +144,7 @@ export async function searchListings(
   }
 
   const providerListings = execution.listings.map(attachRiskSignal);
-  const displayListings = await applyDisplayCurrency(providerListings, query.currency);
+  const displayListings = await applyDisplayCurrency(providerListings, query.currency || "USD");
   const responseListings =
     query.sort === "recommended"
       ? getMlRecommendationRuntime().rank({

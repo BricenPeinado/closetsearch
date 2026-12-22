@@ -10,9 +10,9 @@ import type { PostgresDataPlane } from "../db/postgres/data-plane.js";
 import {
   buildBrandMarketSummaries,
   buildCategoryMarketSummaries,
-  buildUnderMarketSignals,
   getMinimumComparableSampleSize,
 } from "./marketRangeService.js";
+import { findDeals } from "./dealService.js";
 
 interface SnapshotRow extends QueryResultRow {
   analytics_eligible: boolean;
@@ -270,7 +270,8 @@ export class PostgresObservedAnalyticsService {
          AND (
            (po.market_status = 'active' AND state.availability = 'available')
            OR
-           (po.market_status = 'sold' AND state.availability = 'sold')
+           (po.market_status = 'sold' AND state.availability = 'sold'
+            AND po.sold_price_minor IS NOT NULL AND po.sold_currency IS NOT NULL)
          )
        ORDER BY po.observation_version DESC`,
     );
@@ -332,7 +333,7 @@ export class PostgresObservedAnalyticsService {
       observedListingCount: snapshots.length,
       soldComparableCount: sold.length,
       sourceCoverage: unique(snapshots.map((snapshot) => snapshot.source)),
-      underMarketSignalCount: buildUnderMarketSignals(active).length,
+      underMarketSignalCount: findDeals(snapshots).length,
     };
   }
 
@@ -388,14 +389,18 @@ export class PostgresObservedAnalyticsService {
 
   async getUnderpricedSignals() {
     const snapshots = await this.listLatestSnapshots();
-    const active = snapshots.filter((snapshot) => snapshot.marketStatus === "active");
+    const signals = findDeals(snapshots).slice(0, 12);
 
     return {
-      basis: "observed_asking" as const,
+      basis: signals.some((s) => s.basis === "confirmed_sold")
+        ? signals.some((s) => s.basis === "observed_asking")
+          ? "mixed"
+          : "confirmed_sold"
+        : "observed_asking",
       disclaimer:
-        "Signals compare observed asking prices only and do not imply guaranteed resale value or profit.",
-      signals: buildUnderMarketSignals(active).slice(0, 12),
-      sourceCoverage: unique(active.map((snapshot) => snapshot.source)),
+        "Each comparison uses confirmed sales or separately labeled asks. These differences do not imply guaranteed resale value or profit.",
+      signals,
+      sourceCoverage: unique(snapshots.map((snapshot) => snapshot.source)),
     };
   }
 }

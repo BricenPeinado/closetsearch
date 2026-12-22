@@ -134,7 +134,7 @@ describe("mockProvider", () => {
       pageSize: 2,
       hasMore: true,
       nextPage: 3,
-      totalCount: 6,
+      totalCount: 10,
     });
     expect(response.listings).toHaveLength(2);
   });

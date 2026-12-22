@@ -17,7 +17,9 @@ Core workflows are:
   marketplace shipping/proxy limitations on a listing detail view
 - save listings, searches, filters, and watchlists
 - receive durable in-app watchlist matches
-- view entitlement-gated, observed comparable-price context
+- compare offers for the same model and filter by tagged size
+- rank loaded pieces by similarity to a local reference photo
+- review potential deals for free with a signed-in beta account
 
 ## Product principles
 
@@ -84,7 +86,8 @@ coverage are worse than the simple observed baseline.
 
 ### Premium and alerts
 
-Premium access comes from persisted entitlements, never usernames. A
+Beta market research requires sign-in and is free. This does not grant any
+premium entitlement. Future paid access will use persisted entitlements. A
 provider-neutral schema exists for subscriptions and webhook idempotency, but no
 billing provider is configured. A development grant endpoint requires a
 verified admin identity and is rejected in production.

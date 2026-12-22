@@ -72,6 +72,7 @@ export interface ListingPriceComparison {
 }
 
 export interface UnderpricedListingSignal {
+  basis?: "confirmed_sold" | "observed_asking";
   brand?: string;
   category?: string;
   comparableCount: number;

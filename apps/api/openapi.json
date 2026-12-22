@@ -954,8 +954,8 @@
     "/analytics/overview": {
       "get": {
         "operationId": "getAnalyticsOverview",
-        "summary": "Get premium observed-market analytics overview",
-        "description": "Returns HTTP 200 with `locked: true` when no active persisted entitlement is available.",
+        "summary": "Get market research for a signed-in account",
+        "description": "Free during beta. Signed-out requests return HTTP 200 with `locked: true`.",
         "tags": ["Analytics"],
         "security": [
           {
@@ -976,8 +976,8 @@
     "/analytics/market-insights": {
       "get": {
         "operationId": "getMarketInsights",
-        "summary": "Get premium observed comparable ranges",
-        "description": "Returns HTTP 200 with `locked: true` when no active persisted entitlement is available. Sold observations are preferred when available; asking-price fallback remains labeled.",
+        "summary": "Get observed comparable ranges",
+        "description": "Free for signed-in accounts during beta. Sold observations are preferred when available. Asking prices are labeled separately.",
         "tags": ["Analytics"],
         "security": [
           {
@@ -998,8 +998,8 @@
     "/analytics/underpriced": {
       "get": {
         "operationId": "getObservedPriceSignals",
-        "summary": "Get premium observed asking-price signals",
-        "description": "Returns HTTP 200 with `locked: true` when unavailable. These are observed asking-price comparisons, not profit or investment claims.",
+        "summary": "Get potential deals for a signed-in account",
+        "description": "Free during beta. Shows the basis and sample size for each comparison. No resale price is guaranteed.",
         "tags": ["Analytics"],
         "security": [
           {
@@ -5338,7 +5338,7 @@
         }
       },
       "Analytics": {
-        "description": "Locked entitlement response or an observed-data analytics payload.",
+        "description": "A sign-in prompt or free beta market research with labeled price evidence.",
         "headers": {
           "X-Request-ID": {
             "$ref": "#/components/headers/RequestId"

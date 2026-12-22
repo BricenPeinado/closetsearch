@@ -26,6 +26,7 @@ export interface RawMockListing {
   wear: ListingCondition;
   purchaseFormat: ListingType;
   indexedAt: string;
+  description?: string;
 }
 
 const rawMockListings: RawMockListing[] = [
@@ -125,6 +126,36 @@ const rawMockListings: RawMockListing[] = [
     purchaseFormat: "buy_now",
     indexedAt: "2026-05-04T08:05:00.000Z",
   },
+  ...(
+    [
+      ["001", "Alaska Snow Boots", "42", 420, "excellent"],
+      ["002", "Alaska Boots", "42", 345, "good"],
+      ["003", "Alaska Snow Boots", "41", 310, "fair"],
+      ["004", "Alaska High Snow Boots", "42", 525, "excellent"],
+    ] as const
+  ).map(([id, model, size, amount, wear]): RawMockListing => ({
+    id: "mock-boot-" + id,
+    headline: "Balenciaga " + model + " Black EU " + size,
+    description:
+      "Sample listing for comparison. Black " +
+      model.toLowerCase() +
+      ", tagged EU " +
+      size +
+      ". Condition reported as " +
+      wear +
+      ".",
+    designer: "Balenciaga",
+    designerSlug: "balenciaga",
+    imageHref: "https://mock.closetsearch.dev/images/alaska-" + id + ".jpg",
+    listingHref: "https://mock.closetsearch.dev/listings/mock-boot-" + id,
+    amount,
+    currencyCode: "USD",
+    department: "footwear",
+    taggedSize: size,
+    wear,
+    purchaseFormat: "buy_now",
+    indexedAt: "2026-04-28T09:0" + (5 - Number(id)) + ":00.000Z",
+  })),
 ];
 
 function normalizeBrand(raw: RawMockListing) {
@@ -150,6 +181,7 @@ export function normalizeMockListing(raw: RawMockListing): Listing {
     },
     sourceUrl: raw.listingHref,
     title: raw.headline,
+    description: raw.description,
     brand: normalizeBrand(raw),
     imageUrl: raw.imageHref,
     images: [

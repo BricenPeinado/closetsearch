@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import type { PriceSnapshot } from "@closetsearch/shared";
+import { findDeals } from "./dealService.js";
+
+const now = Date.parse("2026-12-22T13:00:00Z");
+function row(n: number, overrides: Partial<PriceSnapshot> = {}): PriceSnapshot {
+  const id = String(n);
+  return {
+    id,
+    source: "ebay",
+    sourceListingId: id,
+    listingId: "ebay:" + id,
+    observationSequence: 1,
+    brand: "Balenciaga",
+    title: "Balenciaga Alaska Snow Boots Black EU 42",
+    size: "42",
+    condition: "good",
+    listingType: "buy_now",
+    priceAmount: n,
+    normalizedPriceAmount: n,
+    priceCurrency: "USD",
+    normalizedPriceCurrency: "USD",
+    sourceUrl: "https://example.com/" + id,
+    marketStatus: "active",
+    lastSeenAt: new Date(now).toISOString(),
+    observedAt: new Date(now).toISOString(),
+    ...overrides,
+  };
+}
+const prices = [400, 450, 500, 550];
+describe("free deal discovery", () => {
+  it("ranks with a leave-one-out median and excludes the offer itself", () => {
+    const input = [row(200), ...prices.map((p) => row(p))];
+    expect(findDeals(input, now)[0]).toMatchObject({
+      listingId: "ebay:200",
+      basis: "observed_asking",
+      observedMedianPrice: 475,
+      comparableCount: 4,
+    });
+    expect(findDeals([row(200), row(450), row(450), row(500), row(550)], now)).toEqual([]);
+  });
+  it("prefers sold evidence and suppresses weak samples instead of mixing asks and sales", () => {
+    const sold = prices.map((p) => row(p, { marketStatus: "sold" }));
+    const active = [200, 600, 650, 700, 750].map((n) => row(n));
+    expect(findDeals([...active, ...sold], now)[0]).toMatchObject({
+      basis: "confirmed_sold",
+      observedMedianPrice: 475,
+    });
+    expect(findDeals([...active, ...sold.slice(0, 3)], now)).toEqual([]);
+  });
+  it("rejects other models, mismatched sizes, conditions, currencies, stale offers, auctions and mock inventory", () => {
+    const inputs: Partial<PriceSnapshot>[] = [
+      { title: "Balenciaga Alaska High Boots" },
+      { title: "Balenciaga Tractor Boots" },
+      { condition: "fair" },
+      { size: "44" },
+      { normalizedPriceCurrency: "JPY" },
+      { lastSeenAt: "2025-10-01" },
+      { listingType: "auction" },
+      { source: "mock" },
+    ];
+    for (const other of inputs)
+      expect(findDeals([row(200, other), ...prices.map((p) => row(p))], now)).toEqual([]);
+  });
+});

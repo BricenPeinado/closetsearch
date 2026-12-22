@@ -5,6 +5,19 @@ dated, and easy to revisit. Earlier entries preserve the state and rationale at
 the time they were accepted; later decisions supersede production behavior where
 they conflict with preview-era wording.
 
+## 2026-12-22 · Archive discovery and free research
+
+Prioritize brand search, continuous browsing and price comparison. Match
+conservatively on transparent title evidence and keep size and price provenance
+visible. A possible match does not certify an exact edition or authenticity.
+During beta, authenticated accounts can access observed pricing research without
+receiving a paid entitlement. No billing integration is active.
+
+Photo search runs on the device and ranks only the loaded sample. This avoids
+storing private photos or paying for inference and limits coverage to readable
+thumbnails. Revisit catalogue indexing after image rights and retrieval
+benchmarks are available.
+
 ## Template
 
 ### Decision Title

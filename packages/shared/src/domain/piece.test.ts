@@ -1,0 +1,67 @@
+import { it, expect } from "vitest";
+import { pieceIdentity, pieceOffers, usdCents } from "./piece.js";
+import { resolveCanonicalBrand } from "./brand-registry.js";
+import type { Listing } from "./listing.js";
+function listing(id: string, price: number, overrides: Partial<Listing> = {}): Listing {
+  return {
+    id,
+    providerId: "ebay",
+    providerListingId: id,
+    source: { id: "ebay", name: "eBay" },
+    sourceUrl: "https://example.com/" + id,
+    title: "Balenciaga Alaska Snow Boots Black EU 42",
+    brand: resolveCanonicalBrand("Balenciaga"),
+    price: { amount: price, currency: "USD" },
+    listingType: "buy_now",
+    market: { status: "active" },
+    imageUrl: "https://example.com/img",
+    fetchedAt: "2026-11-01T00:00:00Z",
+    ...overrides,
+  };
+}
+it("recognizes aliases while rejecting generic titles", () => {
+  expect(pieceIdentity("Margiela", "Margiela Tabi boot")?.key).toEqual(
+    pieceIdentity("Maison Margiela", "Maison Margiela Tabi boots EU 42")?.key,
+  );
+  expect(pieceIdentity("Balenciaga", "Balenciaga black leather boots")).toBeUndefined();
+  expect(pieceIdentity("unknown brand", "Tabi boot")).toBeUndefined();
+  expect(pieceIdentity("Unknown brand", "Balenciaga Alaska boots")?.key).toBe(
+    pieceIdentity("Balenciaga", "Alaska snow boots")?.key,
+  );
+  expect(pieceIdentity("Unknown brand", "inspired by Balenciaga Alaska boots")).toBeUndefined();
+});
+it("deduplicates, separates variants and sorts by verified USD amounts only", () => {
+  const original = { currency: "JPY", amount: 45000, amountMinor: 45000 };
+  const item = listing("a", 420);
+  const converted = listing("b", 45000, {
+    price: original,
+    pricing: {
+      original,
+      display: {
+        amount: 300,
+        amountMinor: 30000,
+        currency: "USD",
+        exchangeRate: "0.0066666667",
+        exchangeRateSource: "fixture",
+        exchangeRateTimestamp: "2026-11-01",
+        sourceCurrency: "JPY",
+        sourceAmountMinor: 45000,
+      },
+    },
+  });
+  const unconverted = listing("c", 10, { price: original });
+  expect(usdCents(unconverted)).toBeUndefined();
+  const offers = pieceOffers(item, [
+    item,
+    listing("d", 345),
+    converted,
+    unconverted,
+    converted,
+    listing("e", 200, { title: "Alaska Snow Boots white" }),
+    listing("f", 140, { market: { status: "sold" } }),
+    listing("g", 210, { listingType: "auction" }),
+    listing("h", 190, { sourceUrl: item.sourceUrl }),
+    listing("i", 150, { brand: resolveCanonicalBrand("Gucci") }),
+  ]);
+  expect(offers.map((o) => o.id)).toEqual(["b", "d", "c"]);
+});

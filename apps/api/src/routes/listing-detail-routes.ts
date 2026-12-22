@@ -1,4 +1,6 @@
 import type { IncomingMessage } from "node:http";
+import { getRememberedListing } from "../services/listingCatalogService.js";
+import { applyDisplayCurrency } from "../services/exchangeRateService.js";
 import { ApiError } from "../api-error.js";
 import { resolvePersistenceDriver } from "../db/persistence-driver.js";
 import { getPostgresDataPlane } from "../db/persistence-runtime.js";
@@ -29,17 +31,10 @@ export async function handleListingDetailRoute(
     return undefined;
   }
 
-  if (resolvePersistenceDriver() !== "postgres") {
-    throw new ApiError(
-      503,
-      "listing_detail_unavailable",
-      "Durable listing details require PostgreSQL.",
-    );
-  }
-
-  const listing = await new ListingDetailService(await getPostgresDataPlane()).getListing(
-    listingId,
-  );
+  const listing =
+    resolvePersistenceDriver() === "postgres"
+      ? await new ListingDetailService(await getPostgresDataPlane()).getListing(listingId)
+      : getRememberedListing(listingId);
 
   if (!listing) {
     throw new ApiError(404, "listing_not_found", "Listing was not found.");
@@ -47,7 +42,7 @@ export async function handleListingDetailRoute(
 
   return {
     body: {
-      listing,
+      listing: (await applyDisplayCurrency([listing], "USD"))[0],
     },
     headers: {
       "cache-control": "public, max-age=30, stale-while-revalidate=120",

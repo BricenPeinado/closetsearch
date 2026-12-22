@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   convertMoneyWithQuote,
+  createReferenceRateProvider,
   ExchangeRateService,
   type ExchangeRateQuote,
 } from "./exchangeRateService.js";
@@ -14,6 +15,25 @@ const quote: ExchangeRateQuote = {
 };
 
 describe("exchangeRateService", () => {
+  it("coalesces FX lookups and rejects stale quotes and unsupported currency inputs", async () => {
+    const now = () => Date.parse("2026-06-16T15:00:00Z");
+    const request = vi.fn(async () =>
+      Response.json({ base: "JPY", quote: "USD", rate: 0.0064, date: "2026-06-15" }),
+    );
+    const provider = createReferenceRateProvider(request, now);
+    const result = await Promise.all(
+      Array.from({ length: 20 }, () => provider.getRate("JPY", "USD")),
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(result[0]).toMatchObject({ source: "ECB via Frankfurter", rate: "0.0064" });
+    await expect(provider.getRate("JPY/", "USD")).resolves.toBeUndefined();
+    request.mockImplementation(async () =>
+      Response.json({ base: "JPY", quote: "USD", rate: 0.0064, date: "2026-05-10" }),
+    );
+    await expect(provider.getRate("JPY", "USD")).resolves.toBeUndefined();
+    await expect(provider.getRate("JPY", "USD")).resolves.toBeUndefined();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
   it("converts exact minor units with deterministic rounding and provenance", () => {
     expect(
       convertMoneyWithQuote(

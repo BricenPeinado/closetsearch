@@ -142,8 +142,12 @@ function getLatestRow(input: PersistPriceSnapshotInput) {
 }
 
 export function persistPriceSnapshot(input: PersistPriceSnapshotInput) {
-  const normalizedPriceAmount = Math.trunc(input.listing.price.amount);
-  const normalizedPriceCurrency = normalizeCurrency(input.listing.price.currency);
+  const money =
+    input.listing.market?.status === "sold"
+      ? (input.listing.market.soldPrice ?? input.listing.price)
+      : input.listing.price;
+  const normalizedPriceAmount = money.amount;
+  const normalizedPriceCurrency = normalizeCurrency(money.currency);
   const marketStatus = input.listing.market?.status ?? "active";
   const latestRow = getLatestRow(input);
   const isSameObservedState =

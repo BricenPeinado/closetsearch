@@ -133,7 +133,7 @@ export async function getFeed(query: FeedQuery, runtime: ProviderRuntime): Promi
     ? await loadPersonalizationInputs(query.userId)
     : undefined;
   const user = personalizationInputs?.user;
-  const listings = await applyDisplayCurrency(providerListings, user?.currencyPreference);
+  const listings = await applyDisplayCurrency(providerListings, user?.currencyPreference || "USD");
 
   if (personalizationInputs === undefined || user === undefined) {
     const recommendation = getMlRecommendationRuntime().rank({

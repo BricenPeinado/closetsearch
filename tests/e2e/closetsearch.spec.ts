@@ -205,7 +205,7 @@ test("signed-in watchlists persist through create, edit, and delete", async ({
   await expect(page.getByRole("heading", { level: 2, name: "No watchlists yet" })).toBeVisible();
 });
 
-test("signed-in free accounts remain locked out of persisted-entitlement analytics", async ({
+test("signed-in free accounts can access market research without a paid entitlement", async ({
   page,
 }, testInfo) => {
   await signUp(page, testInfo);
@@ -230,30 +230,19 @@ test("signed-in free accounts remain locked out of persisted-entitlement analyti
   };
 
   expect(analytics).toMatchObject({
-    locked: true,
-    message: expect.stringContaining("active persisted entitlement"),
+    locked: false,
     premiumAccess: {
       isPremium: false,
       planName: "Free",
       userId: session.userId,
     },
   });
-  expect(analytics).not.toHaveProperty("overview");
-
+  expect(analytics).toHaveProperty("overview");
   await page.goto("/analytics");
-
-  await expect(page.getByRole("heading", { level: 1, name: "Premium Analytics" })).toBeVisible();
-  await expect(page.getByText("Entitlement required")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Market research" })).toBeVisible();
+  await expect(page.getByText("Free beta")).toBeVisible();
   await expect(
-    page.getByText("Observed market analytics require an active persisted entitlement."),
-  ).toBeVisible();
-  await expect(
-    page.getByText(
-      "Access is never inferred from a username. Development grants are explicitly non-billing and disabled in production.",
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { level: 2, name: "Observed brand ranges" }),
+    page.getByRole("heading", { name: "Under-market signals", exact: true }),
   ).toBeVisible();
 });
 

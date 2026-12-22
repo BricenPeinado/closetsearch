@@ -1,5 +1,17 @@
 # Tasks
 
+## Archive discovery beta
+
+- [x] Compare likely model matches, separate variants, and filter by size
+- [x] Default foreign-currency display to sourced USD when a quote is available
+- [x] Make market research free to accounts and separate sold and asking evidence
+- [x] Rank loaded listings against a private reference photo on the device
+- [ ] Verify real provider pagination, currency quotes and image CORS in staging
+- [ ] Verify cross-market model precision on a reviewed, authorized sample
+- [ ] Evaluate broader visual retrieval once authorized catalog images exist
+
+See [beta scope and limitations](docs/archive-beta.md) before launch.
+
 This roadmap reports the repository as it exists now. A checked item means the
 implementation and its scoped automated evidence are present; it does not turn
 an external credential, legal approval, production dataset, or provider account

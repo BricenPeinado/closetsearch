@@ -1,0 +1,51 @@
+# Archive discovery beta
+
+## Local checks
+
+Use Node 24 and the locked pnpm workspace. Run `corepack pnpm install --frozen-lockfile`
+and `corepack pnpm build`. Follow the root README for local API and web startup.
+Keep mock mode for deterministic testing. Search Balenciaga, open the EU 42
+Alaska Snow Boots at $420, and compare two other examples. Filtering to 42
+leaves the $345 example. The high variant should stay separate. No example is
+a real offer. Run `corepack pnpm test:e2e` on a machine that can bind loopback
+ports and run Chromium.
+
+## Data boundaries
+
+- Search and feed use the existing provider runtime, source cursors and filters.
+  A disabled provider contributes no inventory. Direct marketplace links pass
+  search text when clicked. Additional filters are local to Closet Search.
+- Comparisons request up to 48 candidate listings in a targeted search.
+  Titles are normalized for designer aliases, size tokens and garment plurals.
+  Match keys retain model and variant terms. Listings may differ in fit,
+  condition and unreported details. Review the source. Auction bids, known
+  stale records, duplicate source identities and conflicting colors are excluded.
+- Price comparisons use item asks before shipping, duties, taxes or proxy fees.
+  Supported non-USD prices can use [ECB rates via Frankfurter](https://frankfurter.dev/).
+  Only currency codes are sent. Set `FX_ENABLED=false` to opt out. Failed
+  lookups leave the original currency visible. Quotes are indicative daily
+  reference rates, not checkout rates.
+- Account research screens for active fixed-price listings at least 15% below
+  the comparison median. Compare the same inferred model, color token,
+  condition, tagged size and currency. Require four distinct other listings.
+  Prefer recent confirmed sales (90 days). If one to three sales exist,
+  withhold the deal. With no sales, show a separately labeled comparison to
+  other asks from the past seven days. Recheck source availability. Price gaps
+  cannot establish profit.
+- Photo search compares coarse spatial color and edge patterns for up to
+  96 loaded images. Results are best for similar framing and background.
+  It does not identify models, infer authenticity or index entire marketplaces.
+  Requests omit credentials and skip unavailable or cross-origin-restricted
+  photos. The user's reference photo is processed locally, never uploaded.
+
+## Live activation
+
+Start with the official eBay integration in an authorized environment.
+Configure the existing server-side credentials and authorization reference
+using [provider configuration](runbooks/PROVIDER_CONFIGURATION.md).
+Keep credentials out of commits, chat and client builds. A developer account
+alone does not establish production access. Confirm the returned provider IDs,
+real attribution, a second page without duplicates and a real listing detail.
+Check other marketplaces independently against the acquisition matrix. Keep
+mock inventory disabled in production. Validate the PostgreSQL migration and
+restore procedure and inspect the browser suite before release.

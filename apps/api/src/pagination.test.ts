@@ -50,7 +50,7 @@ describe("feed and search pagination", () => {
       hasMore: true,
       nextPage: 2,
       nextCursor: expect.any(String),
-      totalCount: 6,
+      totalCount: 10,
     });
   });
 

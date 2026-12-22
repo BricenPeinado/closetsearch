@@ -1,0 +1,160 @@
+import { CANONICAL_BRANDS, resolveCanonicalBrand } from "./brand-registry.js";
+import type { Listing, Money } from "./listing.js";
+
+const categories = new Set(
+  "boot shoe sneaker mule heel sandal loafer derby trainer runner jacket coat pant jean trouser denim blazer shirt tee hoodie sweater cardigan knit dress skirt bag backpack wallet belt scarf hat cap sunglass ring necklace vest short sweatshirt parka outerwear top suit".split(
+    " ",
+  ),
+);
+const noise = new Set(
+  "new nwt nwot bnwt preowned used vintage authentic genuine original rare grail archive runway unisex men mens women womens s size sz eu us uk it fr excellent good condition with tags in the and of a an pair for".split(
+    " ",
+  ),
+);
+const colors = new Set(
+  "black white offwhite grey gray brown tan beige silver blue red green navy pink yellow orange purple khaki cream indigo burgundy ivory".split(
+    " ",
+  ),
+);
+const generic = new Set(
+  "leather cotton wool silk suede rubber nylon polyester canvas distressed oversized cropped long sleeve logo graphic cargo high low wide leg zip up lace winter snow quilted chunky classic basic sole platform slim fit straight double breasted padded bomber biker military puffer short hooded down".split(
+    " ",
+  ),
+);
+
+function words(text: string) {
+  return (
+    text
+      .normalize("NFKD")
+      .replace(/\p{Mark}/gu, "")
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .match(/[\p{Letter}\p{Number}]+/gu) ?? []
+  );
+}
+
+function singular(token: string) {
+  const stem = token.replace(/s$/, "");
+  return categories.has(stem) ? stem : token;
+}
+
+/** A conservative title fingerprint. A brand and garment type by themselves
+ * are never evidence of the same model. Keep season and variant tokens. */
+export function pieceIdentity(brandName?: string, title?: string) {
+  if (!title) return;
+  let brand = resolveCanonicalBrand(brandName);
+  // When search summaries omit brand aspects, use an unambiguous designer
+  // prefix only for candidate matching. Never rewrite the marketplace record.
+  if (["unknown", "unknown-brand"].includes(brand.slug)) {
+    const line = words(title).join(" ") + " ";
+    const inferred = CANONICAL_BRANDS.filter((b) =>
+      line.startsWith(words(b.name).join(" ") + " "),
+    ).sort((a, b) => b.name.length - a.name.length)[0];
+    if (!inferred) return;
+    brand = inferred;
+  }
+  if (["unknown", "unknown-brand", "unbranded", "other", "no-brand"].includes(brand.slug)) return;
+  const aliases = new Set([brand.name, brand.slug, ...(brand.aliases ?? [])].flatMap(words));
+  const tokens = words(
+    title.replace(
+      /\b(?:size|sz|eu|us|uk|it|fr)\s*[:.-]?\s*(?:\d{1,3}(?:[.,]\d)?|x{0,3}[sml])\b/gi,
+      " ",
+    ),
+  );
+  const terms = [
+    ...new Set(
+      tokens.filter((t) => !aliases.has(t) && !noise.has(t) && !colors.has(t)).map(singular),
+    ),
+  ];
+  const kinds = terms.filter((t) => categories.has(t));
+  const model = terms.filter((t) => !categories.has(t) && !generic.has(t));
+  if (!kinds.length || !model.some((t) => t.length >= 3 && /\p{Letter}/u.test(t))) return;
+  const qualifiers = terms.filter(
+    (t) =>
+      !generic.has(t) ||
+      ["high", "low", "mini", "platform", "cropped", "short", "long", "wide", "slim"].includes(t),
+  );
+  const signature = qualifiers.sort().join(" ");
+  return {
+    key: brand.slug + "|" + signature,
+    query: [brand.name, ...model, ...kinds].join(" "),
+    color: tokens.find((t) => colors.has(t))?.replace("gray", "grey"),
+  };
+}
+
+function normalized(value?: string) {
+  return (
+    value
+      ?.trim()
+      .toLowerCase()
+      .replace(/\bgray\b/g, "grey") || undefined
+  );
+}
+
+export function pieceOffers(target: Listing, candidates: Listing[]) {
+  const identity = pieceIdentity(target.brand.name, target.translatedTitle ?? target.title);
+  if (!identity) return [];
+  const color = normalized(target.color) ?? identity.color;
+  const seen = new Set([
+    target.id,
+    target.sourceUrl,
+    target.providerId + ":" + target.providerListingId,
+  ]);
+  const mock = (l: Listing) =>
+    l.providerId === "mock" || l.source.isMock === true || l.source.dataOrigin === "mock";
+  return candidates
+    .filter((item) => {
+      const sourceKey = item.providerId + ":" + item.providerListingId;
+      if (
+        seen.has(item.id) ||
+        seen.has(item.sourceUrl) ||
+        seen.has(sourceKey) ||
+        mock(item) !== mock(target) ||
+        item.listingType !== "buy_now" ||
+        (item.lifecycle?.status ?? item.market?.status) !== "active" ||
+        item.market?.status === "sold" ||
+        item.freshness?.status === "stale" ||
+        !(item.price.amount > 0)
+      )
+        return false;
+      const other = pieceIdentity(item.brand.name, item.translatedTitle ?? item.title);
+      if (other?.key !== identity.key) return false;
+      const otherColor = normalized(item.color) ?? other.color;
+      if (color && otherColor && color !== otherColor) return false;
+      if (
+        target.material &&
+        item.material &&
+        normalized(target.material) !== normalized(item.material)
+      )
+        return false;
+      seen.add(item.id);
+      seen.add(sourceKey);
+      seen.add(item.sourceUrl);
+      return true;
+    })
+    .sort(
+      (a, b) => (usdCents(a) ?? Infinity) - (usdCents(b) ?? Infinity) || a.id.localeCompare(b.id),
+    );
+}
+
+export function usdPrice(item: Listing): Money | undefined {
+  const original = item.pricing?.original ?? item.price;
+  if (original.currency === "USD") return original;
+  return [item.pricing?.display, item.pricing?.comparison].find(
+    (q) =>
+      q &&
+      q.currency === "USD" &&
+      q.sourceCurrency === original.currency &&
+      (original.amountMinor === undefined || q.sourceAmountMinor === original.amountMinor) &&
+      !!q.exchangeRateSource &&
+      Number.isFinite(Date.parse(q.exchangeRateTimestamp)) &&
+      Number(q.exchangeRate) > 0,
+  );
+}
+
+export function usdCents(item: Listing) {
+  const money = usdPrice(item);
+  if (!money) return;
+  const cents = money.amountMinor ?? Math.round(money.amount * 100);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : undefined;
+}

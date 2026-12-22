@@ -257,15 +257,17 @@ export function ListingCard({
           >
             Details
           </Link>
-          <a
-            className="listing-card__marketplace-action"
-            href={listing.sourceUrl}
-            onClick={handleMarketplaceOpen}
-            rel="noreferrer"
-            target="_blank"
-          >
-            {marketplaceName} <span aria-hidden="true">↗</span>
-          </a>
+          {!isMock && (
+            <a
+              className="listing-card__marketplace-action"
+              href={listing.sourceUrl}
+              onClick={handleMarketplaceOpen}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {marketplaceName} <span aria-hidden="true">↗</span>
+            </a>
+          )}
         </div>
       </div>
       {onDismissRecommendation ? (

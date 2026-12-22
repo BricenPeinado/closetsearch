@@ -71,6 +71,17 @@ describe("priceSnapshotService", () => {
     cleanupIsolatedDatabase(databasePath);
   });
 
+  it("keeps cent-level price changes distinct and never treats an unconfirmed ask as a sale", () => {
+    const listing = createListing({ id: "grailed:prices", priceAmount: 150.99 });
+    recordObservedListings([listing]);
+    recordObservedListings([{ ...listing, price: { currency: "USD", amount: 150.49 } }]);
+    recordObservedListings([{ ...listing, market: { status: "sold" } }]);
+    const amounts = getObservedPriceSnapshots()
+      .map((s) => s.normalizedPriceAmount)
+      .sort();
+    expect(amounts).toEqual([150.49, 150.99]);
+  });
+
   it("records new listing observations", () => {
     recordObservedListings([
       createListing({

@@ -7,10 +7,10 @@ import type {
 import {
   buildBrandMarketSummaries,
   buildCategoryMarketSummaries,
-  buildUnderMarketSignals,
   getMinimumComparableSampleSize,
 } from "./marketRangeService.js";
 import { getLatestObservedPriceSnapshots } from "./priceSnapshotService.js";
+import { findDeals } from "./dealService.js";
 
 interface MarketInsights {
   brandSummaries: BrandMarketSummary[];
@@ -37,7 +37,7 @@ const analyticsDisclaimers: AnalyticsDisclaimer[] = [
 ];
 
 function getObservedSnapshots() {
-  return getLatestObservedPriceSnapshots();
+  return getLatestObservedPriceSnapshots().filter((snapshot) => snapshot.source !== "mock");
 }
 
 function getActiveObservedSnapshots() {
@@ -65,14 +65,14 @@ function countUniqueValues(values: Array<string | undefined>) {
 }
 
 export function analyticsUsesSampleData() {
-  const snapshots = getObservedSnapshots();
+  const snapshots = getLatestObservedPriceSnapshots();
   return snapshots.length > 0 && snapshots.every((snapshot) => snapshot.source === "mock");
 }
 
 export function getAnalyticsOverview(): AnalyticsOverview {
   const snapshots = getObservedSnapshots();
   const activeSnapshots = getActiveObservedSnapshots();
-  const underMarketSignals = buildUnderMarketSignals(activeSnapshots);
+  const underMarketSignals = findDeals(snapshots);
   const sampleSizeThreshold = getMinimumComparableSampleSize();
 
   const dataQuality =
@@ -118,5 +118,5 @@ export function getMarketInsights(): MarketInsights {
 }
 
 export function getUnderpricedListingSignals() {
-  return buildUnderMarketSignals(getActiveObservedSnapshots()).slice(0, 12);
+  return findDeals(getObservedSnapshots()).slice(0, 12);
 }

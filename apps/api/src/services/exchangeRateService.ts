@@ -184,14 +184,108 @@ export class ExchangeRateService {
   }
 }
 
-const disabledRateProvider: ExchangeRateProvider = {
-  async getRate() {
-    return undefined;
-  },
-};
+// Only currency codes leave this process. Suppress duplicate requests across
+// concurrent results and back off briefly after failures or unsupported pairs.
+export function createReferenceRateProvider(request = fetch, now = Date.now): ExchangeRateProvider {
+  const pending = new Map<string, Promise<ExchangeRateQuote | undefined>>();
+  const retryAt = new Map<string, number>();
+  const supported = new Set([
+    "USD",
+    "EUR",
+    "GBP",
+    "JPY",
+    "CAD",
+    "AUD",
+    "CHF",
+    "HKD",
+    "KRW",
+    "SEK",
+    "DKK",
+    "NOK",
+    "CNY",
+    "NZD",
+    "SGD",
+    "PLN",
+    "MXN",
+    "INR",
+    "BRL",
+    "THB",
+    "ZAR",
+    "IDR",
+    "PHP",
+    "MYR",
+    "ILS",
+    "CZK",
+    "HUF",
+    "RON",
+    "TRY",
+    "ISK",
+  ]);
+  return {
+    async getRate(base, quote) {
+      if (!supported.has(base) || !supported.has(quote)) return;
+      const pair = base + "/" + quote;
+      if ((retryAt.get(pair) ?? 0) > now()) return;
+      const active = pending.get(pair);
+      if (active) return active;
+      const task = (async () => {
+        const response = await request(
+          "https://api.frankfurter.dev/v2/rate/" + pair + "?providers=ECB",
+          { redirect: "error", signal: AbortSignal.timeout(1500) },
+        );
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          base: string;
+          quote: string;
+          date: string;
+          rate: number;
+        };
+        if (
+          data?.base !== base ||
+          data.quote !== quote ||
+          !Number.isFinite(data.rate) ||
+          data.rate <= 0 ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(data.date)
+        )
+          return;
+        const date = Date.parse(data.date + "T00:00:00Z");
+        if (
+          !Number.isFinite(date) ||
+          date > now() ||
+          now() - date > 5 * 86400000 ||
+          new Date(date).toISOString().slice(0, 10) !== data.date
+        )
+          return;
+        return {
+          baseCurrency: base,
+          quoteCurrency: quote,
+          source: "ECB via Frankfurter",
+          rate: String(data.rate),
+          fetchedAt: new Date(date).toISOString(),
+        };
+      })().catch(() => undefined);
+      pending.set(pair, task);
+      try {
+        const result = await task;
+        if (!result) retryAt.set(pair, now() + 60000);
+        else retryAt.delete(pair);
+        return result;
+      } finally {
+        pending.delete(pair);
+      }
+    },
+  };
+}
 
 export const exchangeRateService = new ExchangeRateService({
-  provider: disabledRateProvider,
+  provider:
+    process.env.NODE_ENV === "test" || process.env.VITEST || process.env.FX_ENABLED === "false"
+      ? {
+          async getRate() {
+            return undefined;
+          },
+        }
+      : createReferenceRateProvider(),
 });
 
 export async function applyDisplayCurrency(
@@ -210,7 +304,14 @@ export async function applyDisplayCurrency(
   return Promise.all(
     listings.map(async (listing) => {
       const original = listing.pricing?.original ?? listing.price;
-      const display = await service.convert(original, normalizedDisplayCurrency);
+      const existing = listing.pricing?.display;
+      const display =
+        (await service.convert(original, normalizedDisplayCurrency)) ??
+        (existing?.currency === normalizedDisplayCurrency &&
+        existing.sourceCurrency === original.currency &&
+        existing.sourceAmountMinor === original.amountMinor
+          ? existing
+          : undefined);
 
       return {
         ...listing,

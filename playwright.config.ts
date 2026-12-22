@@ -94,12 +94,12 @@ export default defineConfig({
     },
     {
       name: "mobile-chromium",
-      testMatch: /responsive-product\.spec\.ts/,
+      testMatch: /(?:responsive-product|piece-comparison)\.spec\.ts/,
       use: { ...devices["Pixel 7"] },
     },
     {
       name: "tablet-chromium",
-      testMatch: /responsive-product\.spec\.ts/,
+      testMatch: /(?:responsive-product|piece-comparison)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         hasTouch: true,
