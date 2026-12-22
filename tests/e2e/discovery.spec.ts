@@ -18,6 +18,49 @@ test("the search bar resolves a designer alias instead of a substring in denim",
   await expect(cards.first()).toContainText("Issey Miyake");
 });
 
+test("empty and duplicate-only pages wait for a manual continuation", async ({ page }) => {
+  await page.route("https://**", (route) => route.abort());
+  const data = (await (
+    await page.request.get(api + "/search?q=Balenciaga")
+  ).json()) as SearchResponse;
+  const [first, second] = data.listings;
+  const pages = [[], [first], [first], [second]];
+  const requests: number[] = [];
+  await page.route(api + "/search?**", (route) => {
+    const index = Number(new URL(route.request().url()).searchParams.get("cursor") ?? 0);
+    requests.push(index);
+    const hasMore = index + 1 < pages.length;
+    return route.fulfill({
+      json: {
+        ...data,
+        listings: pages[index],
+        pagination: {
+          page: index + 1,
+          pageSize: 1,
+          hasMore,
+          nextCursor: hasMore ? String(index + 1) : undefined,
+        },
+      },
+    });
+  });
+  await page.goto("/search?q=Balenciaga");
+  const more = page.getByRole("button", { name: "Load more", exact: true });
+  await expect(more).toBeVisible();
+  await expect(page.getByText("No results found")).toHaveCount(0);
+  const before = requests.length;
+  await more.click();
+  const cards = page.locator(".listing-card__link");
+  await expect(cards).toHaveCount(1);
+  await page.locator(".infinite-scroll-sentinel").scrollIntoViewIfNeeded();
+  await expect(page.getByText("No new listings on this page.", { exact: true })).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  expect(requests.slice(before)).toEqual([1, 2]);
+  await more.click();
+  await expect(cards).toContainText([first.title, second.title]);
+  await expect(more).toHaveCount(0);
+  expect(requests.slice(before)).toEqual([1, 2, 3]);
+});
+
 test("infinite browsing deduplicates overlaps and Back preserves the second page", async ({
   page,
 }) => {

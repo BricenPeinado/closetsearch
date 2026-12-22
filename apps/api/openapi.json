@@ -2916,7 +2916,8 @@
             "minimum": 1
           },
           "hasMore": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "More provider pages remain. A bounded scan can return no new listings with hasMore true. Use nextCursor to resume on request and pause automatic scrolling until then."
           },
           "nextPage": {
             "type": "integer",

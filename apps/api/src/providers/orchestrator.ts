@@ -83,6 +83,7 @@ interface CachedProviderBatch {
 }
 
 export interface ProviderSearchExecution {
+  advancedWithoutMatches?: boolean;
   failures: ProviderFailure[];
   listings: Listing[];
   pagination: PaginationInfo;
@@ -96,6 +97,7 @@ export function providerSearchUnavailable(result: ProviderSearchExecution) {
   // fails. Return a retryable error instead of endlessly auto-fetching empties.
   return (
     result.listings.length === 0 &&
+    !result.advancedWithoutMatches &&
     result.failures.length > 0 &&
     (result.pagination.hasMore ||
       result.providers.every((provider) => provider.status === "failure"))
@@ -946,6 +948,10 @@ async function collectProviderCandidates(
   }
 
   let state = { ...initialState };
+  const visited = new Set<string>();
+  function position(current: ProviderCursorState) {
+    return current.cursor ? "cursor:" + current.cursor : "page:" + current.page;
+  }
 
   for (
     let attempt = 0;
@@ -953,6 +959,7 @@ async function collectProviderCandidates(
     attempt += 1
   ) {
     try {
+      visited.add(position(state));
       const response = await fetchProviderBatch(
         registration,
         providerQuery,
@@ -1018,6 +1025,17 @@ async function collectProviderCandidates(
 
       state = advanceProviderState(nextStateBase, response.pagination);
 
+      if (hasProviderWork(state) && visited.has(position(state))) {
+        return {
+          nextState: { providerId: state.providerId, exhausted: true, totalCountReliable: false },
+          summary: {
+            ...summary,
+            degraded: true,
+            warnings: [...(summary.warnings ?? []), "The marketplace repeated an earlier page."],
+          },
+        };
+      }
+
       if (!hasProviderWork(state)) {
         return {
           nextState: state,
@@ -1050,13 +1068,10 @@ async function collectProviderCandidates(
     }
   }
 
+  // Reaching the per-request scan limit is different from exhausting the
+  // marketplace. Preserve the first unexamined position for a manual retry.
   return {
-    nextState: {
-      providerId: state.providerId,
-      exhausted: true,
-      totalCount: state.totalCount,
-      totalCountReliable: state.totalCountReliable,
-    },
+    nextState: state,
     summary: {
       providerId: registration.provider.id,
       providerName: registration.name,
@@ -1214,6 +1229,9 @@ export async function runProviderSearch(
     : undefined;
 
   return {
+    advancedWithoutMatches:
+      selectedCandidates.length === 0 &&
+      collectionResults.some(({ result }) => !result.failure && hasProviderWork(result.nextState)),
     listings: selectedCandidates.map((candidate) => candidate.listing),
     providers,
     failures,

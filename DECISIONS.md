@@ -24,6 +24,11 @@ requests and pagination keys. This prevents short aliases such as IM from
 matching unrelated words such as denim. Keep the shopper's text in the URL
 and response. Longer item queries still use free text.
 
+Keep the next marketplace position after eight filtered or overlapping
+pages. Pause automatic loading when a batch contributes nothing new. This
+keeps request volume bounded while letting a shopper continue. Stop a source
+that repeats a position within a scan and report degraded coverage.
+
 Keep color and material evidence through normalization, search and pricing.
 In the comparison view, allow missing attributes but reject conflicts. For
 deal screening, separate unknown variants from known ones so unsupported

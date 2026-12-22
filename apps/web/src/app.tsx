@@ -43,7 +43,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { fetchJson, sendJson } from "./api-client";
-import { mergeUniqueListings } from "./listing-pagination";
+import { appendListingPage } from "./listing-pagination";
 import { rememberResults, previousResults } from "./search-history-cache";
 import { ListingCard, type ListingCardEngagementContext } from "./components/listing-card";
 import { ListingDetailRoutePage } from "./components/listing-detail-page";
@@ -153,6 +153,7 @@ interface FeedRequestState {
   isPersonalized: boolean;
   listings: Listing[];
   loadMoreErrorMessage?: string;
+  manualLoad?: boolean;
   pagination?: PaginationInfo;
   personalizationSummary?: PersonalizationSummary;
   providers?: SearchProviderSummary[];
@@ -201,7 +202,7 @@ interface SearchRequestState {
   errorMessage?: string;
   isLoadingMore: boolean;
   loadMoreErrorMessage?: string;
-  response?: SearchResponse;
+  response?: SearchResponse & { manualLoad?: boolean };
   status: "idle" | "loading" | "success" | "error";
 }
 
@@ -1105,6 +1106,67 @@ function LoadingListings({ count = 8 }: { count?: number }) {
   );
 }
 
+function ListingPageControls({
+  feed = false,
+  hasMore,
+  loading,
+  error,
+  manual,
+  onLoadMore,
+}: {
+  feed?: boolean;
+  hasMore: boolean;
+  loading: boolean;
+  error?: string;
+  manual: boolean;
+  onLoadMore: () => void;
+}) {
+  if (error) {
+    return (
+      <StateCard
+        action={
+          <button className="secondary-button" onClick={onLoadMore} type="button">
+            Retry load more
+          </button>
+        }
+        body={error}
+        title={feed ? "Could not load more listings" : "Could not load more results"}
+      />
+    );
+  }
+  return (
+    <>
+      <InfiniteScrollSentinel
+        hasMore={hasMore && !manual}
+        isLoading={loading}
+        label={feed ? "more feed listings" : "more search results"}
+        onLoadMore={onLoadMore}
+      />
+      {manual && hasMore && !loading ? (
+        <p className="page-description" role="status">
+          No new listings on this page.
+        </p>
+      ) : null}
+      <div className="feed-results__footer">
+        {hasMore ? (
+          <button
+            className="load-more-button"
+            disabled={loading}
+            onClick={onLoadMore}
+            type="button"
+          >
+            {loading ? "Loading more..." : "Load more"}
+          </button>
+        ) : (
+          <p className="page-description">
+            {feed ? "You are caught up for now." : "End of results for this search."}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
 function HomePage({
   onAuthFailure,
   session,
@@ -1230,7 +1292,7 @@ function HomePage({
           ...currentState,
           isLoadingMore: false,
           isPersonalized: response.isPersonalized,
-          listings: mergeUniqueListings(currentState.listings, response.listings),
+          ...appendListingPage(currentState.listings, response.listings),
           loadMoreErrorMessage: undefined,
           pagination: response.pagination,
           personalizationSummary:
@@ -1376,7 +1438,7 @@ function HomePage({
         />
       ) : null}
 
-      {state.status === "success" && state.listings.length === 0 ? (
+      {state.status === "success" && state.listings.length === 0 && !state.pagination?.hasMore ? (
         <StateCard
           body={
             session
@@ -1391,7 +1453,7 @@ function HomePage({
         />
       ) : null}
 
-      {state.status === "success" && state.listings.length > 0 ? (
+      {state.status === "success" && (state.listings.length > 0 || state.pagination?.hasMore) ? (
         <>
           {visibleListings.length > 0 ? (
             <VisualSearch listings={visibleListings}>
@@ -1410,43 +1472,20 @@ function HomePage({
                 />
               )}
             </VisualSearch>
-          ) : (
+          ) : state.listings.length > 0 ? (
             <StateCard
               body="You dismissed every suggestion on this page. Load more to explore a broader mix."
               title="Suggestions cleared"
             />
-          )}
-          {state.loadMoreErrorMessage ? (
-            <StateCard
-              action={
-                <button className="secondary-button" onClick={handleLoadMore} type="button">
-                  Retry load more
-                </button>
-              }
-              body={state.loadMoreErrorMessage}
-              title="Could not load more listings"
-            />
           ) : null}
-          <InfiniteScrollSentinel
-            hasMore={Boolean(state.pagination?.hasMore) && !state.loadMoreErrorMessage}
-            isLoading={state.isLoadingMore}
-            label="more feed listings"
+          <ListingPageControls
+            feed
+            hasMore={Boolean(state.pagination?.hasMore)}
+            loading={state.isLoadingMore}
+            error={state.loadMoreErrorMessage}
+            manual={state.manualLoad === true || state.listings.length === 0}
             onLoadMore={handleLoadMore}
           />
-          <div className="feed-results__footer">
-            {state.pagination?.hasMore ? (
-              <button
-                className="load-more-button"
-                disabled={state.isLoadingMore}
-                onClick={handleLoadMore}
-                type="button"
-              >
-                {state.isLoadingMore ? "Loading more..." : "Load more"}
-              </button>
-            ) : (
-              <p className="page-description">You are caught up for now.</p>
-            )}
-          </div>
         </>
       ) : null}
     </section>
@@ -2134,7 +2173,7 @@ function SearchResults({
       </div>
     ) : null;
 
-  if (!response || response.listings.length === 0) {
+  if (!response || (response.listings.length === 0 && !response.pagination.hasMore)) {
     return (
       <section className="search-results">
         {activeFilterControls}
@@ -2185,52 +2224,29 @@ function SearchResults({
           preview={response.providers.every((p) => p.providerId === "mock")}
         />
       ) : null}
-      <VisualSearch key={resultsKey} resultsKey={resultsKey} listings={response.listings}>
-        {(ranked) => (
-          <ListingGrid
-            engagement={{
-              surface: "search_results",
-              viewContextId,
-            }}
-            likedListingIds={likedListingIds}
-            listings={ranked}
-            onToggleLike={onToggleLike}
-          />
-        )}
-      </VisualSearch>
-
-      {state.loadMoreErrorMessage ? (
-        <StateCard
-          action={
-            <button className="secondary-button" onClick={onLoadMore} type="button">
-              Retry load more
-            </button>
-          }
-          body={state.loadMoreErrorMessage}
-          title="Could not load more results"
-        />
+      {response.listings.length > 0 ? (
+        <VisualSearch key={resultsKey} resultsKey={resultsKey} listings={response.listings}>
+          {(ranked) => (
+            <ListingGrid
+              engagement={{
+                surface: "search_results",
+                viewContextId,
+              }}
+              likedListingIds={likedListingIds}
+              listings={ranked}
+              onToggleLike={onToggleLike}
+            />
+          )}
+        </VisualSearch>
       ) : null}
 
-      <InfiniteScrollSentinel
-        hasMore={response.pagination.hasMore && !state.loadMoreErrorMessage}
-        isLoading={state.isLoadingMore}
-        label="more search results"
+      <ListingPageControls
+        hasMore={response.pagination.hasMore}
+        loading={state.isLoadingMore}
+        error={state.loadMoreErrorMessage}
+        manual={response.manualLoad === true || response.listings.length === 0}
         onLoadMore={onLoadMore}
       />
-      <div className="feed-results__footer">
-        {response.pagination.hasMore ? (
-          <button
-            className="load-more-button"
-            disabled={state.isLoadingMore}
-            onClick={onLoadMore}
-            type="button"
-          >
-            {state.isLoadingMore ? "Loading more..." : "Load more"}
-          </button>
-        ) : (
-          <p className="page-description">End of results for this search.</p>
-        )}
-      </div>
     </section>
   );
 }
@@ -2415,7 +2431,7 @@ function SearchRoutePage({
         pendingPage.current = null;
         const merged = {
           ...response,
-          listings: mergeUniqueListings(state.response!.listings, response.listings),
+          ...appendListingPage(state.response!.listings, response.listings),
         };
         rememberResults(resultsKey, merged, { append: true });
         setState({

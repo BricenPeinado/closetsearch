@@ -540,6 +540,77 @@ describe("runProviderSearch", () => {
     expect(ids.at(-1)).toBe("ebay:999");
   });
 
+  it("resumes beyond a full batch of filtered pages even with a second source offline", async () => {
+    const requested: number[] = [];
+    const source: Provider = {
+      id: "mock",
+      name: "Mock Closet",
+      capabilities: { supportsBrandFilter: true, supportsSearch: true },
+      async search({ pagination }) {
+        const page = pagination?.page ?? 1;
+        requested.push(page);
+        return {
+          providerId: "mock",
+          status: "success",
+          listings: [
+            {
+              ...createListing("mock:" + page),
+              brand: resolveCanonicalBrand(page === 9 ? "Issey Miyake" : "Helmut Lang"),
+            },
+          ],
+          pagination: { page, pageSize: 1, hasMore: page < 9 },
+        };
+      },
+    };
+    const offline: Provider = {
+      id: "offline",
+      name: "Offline",
+      async search() {
+        throw new Error("Unavailable");
+      },
+    };
+    const runtime = createRuntime([
+      { mode: "mock", name: source.name, provider: source },
+      { mode: "real", name: offline.name, provider: offline },
+    ]);
+    const first = await runProviderSearch({ text: "IM" }, runtime);
+    expect(first.listings).toEqual([]);
+    expect(requested).toHaveLength(8);
+    expect(providerSearchUnavailable(first)).toBe(false);
+    expect(first.pagination.nextCursor).toBeDefined();
+    const next = await runProviderSearch(
+      { text: "IM", cursor: first.pagination.nextCursor },
+      runtime,
+    );
+    expect(next.listings.map((item) => item.id)).toEqual(["mock:9"]);
+    expect(requested).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it("stops a looping native cursor and marks the source as degraded", async () => {
+    const source: Provider = {
+      id: "mock",
+      name: "Mock Closet",
+      async search({ pagination }) {
+        return {
+          providerId: "mock",
+          status: "success",
+          listings: [],
+          pagination: {
+            pageSize: 12,
+            hasMore: true,
+            nextCursor: pagination?.cursor === "a" ? "b" : "a",
+          },
+        };
+      },
+    };
+    const result = await runProviderSearch(
+      { text: "coat" },
+      createRuntime([{ mode: "mock", name: source.name, provider: source }]),
+    );
+    expect(result.pagination.hasMore).toBe(false);
+    expect(result.providers[0].degraded).toBe(true);
+  });
+
   it("stops auto-loading when only the unavailable source has pages left", async () => {
     const good: Provider = {
       id: "mock",

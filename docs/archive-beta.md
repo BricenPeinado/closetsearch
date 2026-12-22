@@ -20,6 +20,10 @@ ports and run Chromium.
   also deduplicates against all loaded listings. Earlier overlap can reappear
   for clients that use the API directly. An unavailable remaining source
   pauses pagination for a manual retry instead of looping.
+  A request checks up to eight consecutive pages per provider for new
+  matches. If more pages remain, an empty or duplicate-only batch pauses
+  automatic scrolling and keeps Load more available. A repeated provider
+  cursor within a scan stops that provider and flags reduced coverage.
 - Enter a directory name, alias or slug in the search bar or Brand filter.
   Issey Miyake, IM and イッセイミヤケ resolve to the same label. Only an exact
   match in the search bar activates the filter. Item queries and explicit
