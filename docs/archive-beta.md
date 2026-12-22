@@ -83,12 +83,17 @@ ports and run Chromium.
   currency. For the $420 example, selling at $510 with a 10% fee and $20 in
   other costs would leave $19. The calculator also shows losses.
 - Photo search compares coarse spatial color and edge patterns for up to
-  96 loaded images. Results are best for similar framing and background.
+  96 loaded images. On a plain background, the matcher also compares the
+  silhouette and colors inside the piece, allowing for shifts in position,
+  scale and horizontal mirroring. A busy scene, a clipped subject or low
+  contrast can prevent that extra comparison. Use a single, fully visible piece.
   It does not identify models, infer authenticity or index entire marketplaces.
   Requests omit credentials and skip unavailable or cross-origin-restricted
   photos. The user's reference photo is processed locally, never uploaded.
   Each distinct thumbnail URL is requested once per scan. Four workers share
-  a 12-second fetch deadline and a 24 MiB budget for streamed image data.
+  a 12-second scan deadline and a 24 MiB budget for streamed image data.
+  The deadline includes waiting for reference and thumbnail decoding.
+  Browser decodes can finish later. Late images are closed and ignored.
   Individual requests have a 4.5-second timeout and an 8 MiB size limit.
   Some data may already be in flight when a limit is reached. Completed
   matches appear first, followed by unchecked listings in their original order.

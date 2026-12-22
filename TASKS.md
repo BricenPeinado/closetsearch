@@ -17,6 +17,7 @@
 - [x] Link the observations behind each deal's median and range, with source and time
 - [x] Keep sold status separate from a confirmed sale amount across marketplace adapters, ingestion and listing detail
 - [x] Rank loaded listings on device, bound thumbnail requests and restore photo order on Back
+- [x] Compare plain-background silhouettes across different framing and bound local image decoding
 - [ ] Verify real provider pagination, currency quotes and image CORS in staging
 - [ ] Verify cross-market model precision on a reviewed, authorized sample
 - [ ] Evaluate broader visual retrieval once authorized catalog images exist

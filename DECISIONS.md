@@ -77,6 +77,10 @@ thumbnails. Prefer partial results to a long scan on slow networks. Keep
 only ranked listing IDs, sample size and a limit flag alongside the search
 results in the tab's short-lived history cache. This lets shoppers return
 from a listing without keeping their photo, descriptors or similarity scores.
+On a uniform backdrop, compare a second grid of foreground color and coverage
+to handle a change in framing. Retain the full scene as a fallback for busy
+backgrounds and clipped pieces. Include decoding in the deadline. A browser
+may still finish decoding a canceled bitmap, so close it and ignore it.
 Revisit catalogue indexing after image rights and retrieval benchmarks are
 available.
 

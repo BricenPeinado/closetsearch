@@ -67,7 +67,7 @@ export function VisualSearch({
         <summary>Search by photo</summary>
         <p>
           Choose a photo to reorder up to {visualLimit} loaded pieces by visual similarity. Your
-          photo stays on this device. This works best with a single piece against a plain
+          photo stays on this device. For best results, show the whole piece against a plain
           background.
         </p>
         <input

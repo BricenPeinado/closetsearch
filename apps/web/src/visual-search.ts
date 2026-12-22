@@ -12,6 +12,69 @@ export type PhotoOrder = {
   limited: boolean;
 };
 
+// For a piece photographed against a plain backdrop, compare a second
+// grid centered on the piece. Skip this step for busy or ambiguous scenes.
+function subjectGrid(rgba: Uint8ClampedArray) {
+  const rim: number[] = [];
+  for (let i = 0; i < side; i++) {
+    rim.push(i, (side - 1) * side + i);
+    if (i > 0 && i < side - 1) rim.push(i * side, i * side + side - 1);
+  }
+  const background = [0, 1, 2].map(
+    (channel) => rim.map((i) => rgba[4 * i + channel]).sort((a, b) => a - b)[rim.length / 2],
+  );
+  const contrast = (i: number) =>
+    Math.max(
+      Math.abs(rgba[4 * i] - background[0]),
+      Math.abs(rgba[4 * i + 1] - background[1]),
+      Math.abs(rgba[4 * i + 2] - background[2]),
+    );
+  if (rim.filter((i) => contrast(i) > 24).length > rim.length / 10) return;
+
+  const mask = new Uint8Array(side * side);
+  const columns = new Uint8Array(side);
+  const rows = new Uint8Array(side);
+  let count = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (contrast(i) < 44) continue;
+    mask[i] = 1;
+    columns[i % side]++;
+    rows[Math.floor(i / side)]++;
+    count++;
+  }
+  if (count < mask.length / 16 || count > mask.length * 0.8) return;
+
+  // Ignore isolated specks outside the item, but do not infer a silhouette
+  // when the subject is clipped by the image boundary.
+  function bounds(histogram: Uint8Array) {
+    const trim = Math.max(1, Math.floor(count * 0.01));
+    let lo = 0,
+      hi = side - 1,
+      left = trim,
+      right = trim;
+    while (histogram[lo] <= left) left -= histogram[lo++];
+    while (histogram[hi] <= right) right -= histogram[hi--];
+    if (lo === 0 || hi === side - 1 || hi - lo < 5) return;
+    return { start: lo, length: hi - lo + 1 };
+  }
+  const x = bounds(columns),
+    y = bounds(rows);
+  if (!x || !y) return;
+  const grid = new Float32Array(8 * 8 * 4);
+  for (let j = 0; j < side; j++) {
+    const row = y.start + Math.floor(((j + 0.5) * y.length) / side);
+    for (let i = 0; i < side; i++) {
+      const col = x.start + Math.floor(((i + 0.5) * x.length) / side);
+      const source = row * side + col;
+      if (!mask[source]) continue;
+      const cell = (Math.floor(j / 4) * 8 + Math.floor(i / 4)) * 4;
+      for (let k = 0; k < 3; k++) grid[cell + k] += rgba[source * 4 + k] / 16;
+      grid[cell + 3] += 255 / 16; // Coverage distinguishes black fabric from background.
+    }
+  }
+  return grid;
+}
+
 // An 8x8 color grid and local luminance differences retain coarse structure.
 // The horizontal mirror also handles listings photographed in reverse.
 export function descriptor(rgba: Uint8ClampedArray) {
@@ -25,9 +88,9 @@ export function descriptor(rgba: Uint8ClampedArray) {
       if (x > 0) features[dest + 3] += Math.abs(rgba[i + 1] - rgba[i - 3]) / 16;
       if (y > 0) features[dest + 3] += Math.abs(rgba[i + 1] - rgba[i + 1 - 4 * side]) / 16;
     }
-  return features;
+  return { scene: features, subject: subjectGrid(rgba) };
 }
-export function distance(a: Float32Array, b: Float32Array) {
+function gridDistance(a: Float32Array, b: Float32Array) {
   let normal = 0,
     mirror = 0;
   for (let i = 0; i < a.length; i++) {
@@ -38,15 +101,47 @@ export function distance(a: Float32Array, b: Float32Array) {
   return Math.min(normal, mirror);
 }
 
-async function features(blob: Blob) {
-  if (!imageTypes.has(blob.type) || blob.size > maxBytes || !blob.size)
-    throw new Error("Choose a JPG, PNG, WebP or AVIF under 8 MB.");
-  const bitmap = await createImageBitmap(blob, {
+type Descriptor = ReturnType<typeof descriptor>;
+export function distance(a: Descriptor, b: Descriptor) {
+  const scene = gridDistance(a.scene, b.scene);
+  if (!a.subject || !b.subject) return scene;
+  // Keep full-frame evidence for near ties and preserve exact matches.
+  const subject = gridDistance(a.subject, b.subject);
+  return Math.min(scene, subject + 0.05 * scene);
+}
+
+// Browsers cannot cancel createImageBitmap. Stop waiting at the deadline
+// and release the bitmap immediately if it finishes after cancellation.
+function decode(blob: Blob, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const decoding = createImageBitmap(blob, {
     resizeHeight: side,
     resizeWidth: side,
     resizeQuality: "medium",
   });
+  return new Promise<ImageBitmap>((resolve, reject) => {
+    const cancel = () => reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
+    decoding.then(
+      (bitmap) => {
+        signal.removeEventListener("abort", cancel);
+        if (signal.aborted) bitmap.close();
+        else resolve(bitmap);
+      },
+      (error) => {
+        signal.removeEventListener("abort", cancel);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function features(blob: Blob, signal: AbortSignal) {
+  if (!imageTypes.has(blob.type) || blob.size > maxBytes || !blob.size)
+    throw new Error("Choose a JPG, PNG, WebP or AVIF under 8 MB.");
+  const bitmap = await decode(blob, signal);
   try {
+    signal.throwIfAborted();
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = side;
     const ctx = canvas.getContext("2d");
@@ -81,13 +176,20 @@ function thumbnailUrls(candidates: Listing[]) {
 // computed descriptors are discarded after ranking and never sent to an API.
 export async function rankByImage(file: File, listings: Listing[], signal: AbortSignal) {
   signal.throwIfAborted();
-  const query = await features(file);
-  signal.throwIfAborted();
   const candidates = listings.slice(0, visualLimit);
-  const groups = thumbnailUrls(candidates);
   const deadline = AbortSignal.timeout(12_000);
   const exhausted = new AbortController();
   const stop = AbortSignal.any([signal, deadline, exhausted.signal]);
+  let query: Descriptor;
+  try {
+    query = await features(file, stop);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (deadline.aborted) return { ids: [], total: candidates.length, limited: true };
+    throw error;
+  }
+  signal.throwIfAborted();
+  const groups = thumbnailUrls(candidates);
   let remaining = scanBytes;
   let limited = false;
   let next = 0;
@@ -142,7 +244,9 @@ export async function rankByImage(file: File, listings: Listing[], signal: Abort
           chunks.push(new Uint8Array(value));
         }
         if (size > maxBytes || request.aborted) continue;
-        const score = distance(query, await features(new Blob(chunks, { type })));
+        const thumbnail = await features(new Blob(chunks, { type }), request);
+        request.throwIfAborted();
+        const score = distance(query, thumbnail);
         for (const id of ids) scores.set(id, score);
       } catch {
         if (timeout.aborted) limited = true;

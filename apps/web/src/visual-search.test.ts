@@ -27,6 +27,53 @@ it("ranks the same composition ahead of a color change and tolerates horizontal 
   expect(() => descriptor(new Uint8ClampedArray(0))).toThrow();
 });
 
+// The same cut can appear off-center, mirrored, or on a very different
+// studio backdrop. All pixels here are synthetic, with no catalog requests.
+function garment(
+  kind: "boot" | "shirt" | "pants",
+  background: number,
+  { size = 20, x = 6, y = 6, mirror = false, red = false } = {},
+) {
+  const data = new Uint8ClampedArray(32 * 32 * 4);
+  for (let j = 0; j < 32; j++)
+    for (let i = 0; i < 32; i++) {
+      let u = (i - x + 0.5) / size;
+      if (mirror) u = 1 - u;
+      const v = (j - y + 0.5) / size;
+      const shape =
+        kind === "boot"
+          ? u < 0.48 || v >= 0.7
+          : kind === "shirt"
+            ? v < 0.35 || (u > 0.24 && u < 0.76)
+            : v < 0.35 || u < 0.38 || u > 0.62;
+      const inside = u >= 0 && u < 1 && v >= 0 && v < 1 && shape;
+      data.set(
+        inside ? [red ? 220 : 24, 22, 30, 255] : [background, background, background, 255],
+        (j * 32 + i) * 4,
+      );
+    }
+  return descriptor(data);
+}
+
+it.each([
+  ["boot", "shirt"],
+  ["shirt", "pants"],
+  ["pants", "boot"],
+] as const)("recognizes reframed %s shapes over same-background %s shapes", (target, wrong) => {
+  const query = garment(target, 246);
+  const match = garment(target, 122, { size: 15, x: 14, y: 3, mirror: true });
+  expect(distance(query, match)).toBeLessThan(distance(query, garment(wrong, 246)));
+  expect(distance(query, match)).toBeLessThan(distance(query, garment(target, 246, { red: true })));
+  expect(distance(query, match)).toBe(distance(match, query));
+});
+
+it("uses the full scene for split backgrounds and pieces clipped by the frame", () => {
+  expect(sample().subject).toBeUndefined();
+  expect(garment("boot", 246, { x: 0 }).subject).toBeUndefined();
+  expect(garment("shirt", 30).subject).toBeUndefined();
+  expect(garment("shirt", 246).subject).toBeDefined();
+});
+
 const listings = Array.from({ length: 10 }, (_, i) => ({
   id: String(i),
   imageUrl: "https://i.ebayimg.com/" + i + ".png",
@@ -99,6 +146,44 @@ it("returns completed matches on deadline and stops the remaining requests", asy
   expect(result).toEqual({ ids: ["0"], total: listings.length, limited: true });
   expect(fetch).toHaveBeenCalledTimes(5);
 });
+
+it.each(["reference", "thumbnail"])(
+  "bounds %s decoding and closes a late bitmap",
+  async (stage) => {
+    const file = reference();
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms === 12000 ? deadline.signal : new AbortController().signal,
+    );
+    const close = vi.fn();
+    let release: () => void = () => {};
+    const held = new Promise<{ close: () => void }>((resolve) => {
+      release = () => resolve({ close });
+    });
+    vi.stubGlobal("createImageBitmap", (blob: Blob) => {
+      if ((blob === file) !== (stage === "reference")) return Promise.resolve({ close() {} });
+      queueMicrotask(() => deadline.abort());
+      return held;
+    });
+    const fetch = vi.fn(
+      () => new Response("matched", { headers: { "content-type": "image/png" } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const result = rankByImage(file, listings.slice(0, 1), new AbortController().signal);
+    // Give the decode and abort callbacks a full turn. The ranker must release
+    // the UI before the underlying browser decode completes.
+    const pending = Symbol();
+    const early = await Promise.race([
+      result,
+      new Promise((resolve) => setTimeout(() => resolve(pending), 0)),
+    ]);
+    release();
+    await result;
+    expect(early).toEqual({ ids: [], total: 1, limited: true });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(stage === "thumbnail" ? 1 : 0);
+  },
+);
 
 it("does not start requests or return a ranking after the shopper cancels", async () => {
   const controller = new AbortController();

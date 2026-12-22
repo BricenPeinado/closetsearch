@@ -232,3 +232,74 @@ test("photo search ranks local color matches and leaves the reference file on de
   await expect(page.getByRole("button", { name: "Restore original order" })).toHaveCount(0);
   expect(uploads).toEqual([]);
 });
+
+test("photo search favors the same silhouette on a different background", async ({ page }) => {
+  const samples = (await (
+    await page.request.get(api + "/search?q=Balenciaga")
+  ).json()) as SearchResponse;
+  // Draw small synthetic PNGs in the browser so the real File, bitmap and
+  // canvas paths are exercised without making a marketplace request.
+  const [local, shirt, boot] = await page.evaluate(() => {
+    function draw(shape: "boot" | "shirt", alternate = false) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 32;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = alternate ? "#808080" : "#f6f6f6";
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.fillStyle = "#18161e";
+      if (alternate) {
+        ctx.translate(29, 3);
+        ctx.scale(-0.75, 0.75);
+      } else ctx.translate(6, 6);
+      if (shape === "boot") {
+        ctx.fillRect(0, 0, 10, 20);
+        ctx.fillRect(0, 14, 20, 6);
+      } else {
+        ctx.fillRect(0, 0, 20, 7);
+        ctx.fillRect(5, 0, 10, 20);
+      }
+      return canvas.toDataURL().split(",")[1];
+    }
+    return [draw("boot"), draw("shirt"), draw("boot", true)];
+  });
+  const listings = samples.listings
+    .slice(0, 2)
+    .map((item, i) => ({
+      ...item,
+      title: i ? "Black boot" : "Black shirt",
+      imageUrl: "https://i.ebayimg.com/shape-" + i + ".png",
+    }));
+  await page.route(api + "/search?**", (route) =>
+    route.fulfill({ json: { ...samples, listings } }),
+  );
+  const scans: string[] = [];
+  await page.route(/^https:\/\//, (route) => {
+    const request = route.request();
+    const i = listings.findIndex((item) => item.imageUrl === request.url());
+    if (i < 0) return route.abort();
+    if (request.resourceType() === "fetch") {
+      scans.push(request.method() + " " + i);
+      expect(request.headers().referer).toBeUndefined();
+      expect(request.postDataBuffer()).toBeNull();
+    }
+    return route.fulfill({
+      body: Buffer.from(i ? boot : shirt, "base64"),
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.goto("/search?q=Balenciaga");
+  const cards = page.locator(".listing-card__link");
+  await expect(cards.first()).toContainText("Black shirt");
+  await page.getByText("Search by photo", { exact: true }).click();
+  await page.getByLabel("Choose a reference photo").setInputFiles({
+    name: "reference.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(local, "base64"),
+  });
+  await expect(page.locator('.visual-search [role="status"]')).toContainText(
+    "Compared 2 of 2 photos",
+  );
+  await expect(cards.first()).toContainText("Black boot");
+  expect(scans.sort()).toEqual(["GET 0", "GET 1"]);
+});
