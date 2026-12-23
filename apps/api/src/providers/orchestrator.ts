@@ -604,10 +604,30 @@ function designerQuery(query: ProviderSearchRequest["query"], designer: Brand) {
 
 // A named model and garment type give enough context to check the leading
 // designer locally. Leave broad searches and collaborations to the provider.
-function modelDesigner(text: string) {
-  const designer = brandFromTitle(text);
+function modelSearch(text: string, filter?: Brand) {
+  const prefix = brandFromTitle(text);
+  if (filter && prefix && prefix.slug !== filter.slug) return;
+  const designer = filter ?? prefix;
   if (!designer || /(?:^|\s)(?:x|collab|collaboration)(?:\s|$)|[×&+]/iu.test(text)) return;
-  return pieceIdentity(designer.name, text) ? designer : undefined;
+  const requested = pieceIdentity(designer.name, text);
+  if (!requested) return;
+
+  // Discovery allows extra details. Require all requested terms in one
+  // title, without combining fragments from different translations.
+  return {
+    designer,
+    matches(listing: Listing) {
+      const titles = new Set([listing.title, listing.translatedTitle, listing.originalTitle]);
+      for (const title of titles) {
+        if (!title) continue;
+        const candidate = pieceIdentity(designer.name, title, listing);
+        if (candidate && requested.searchTerms.every((t) => candidate.searchTerms.includes(t))) {
+          return true;
+        }
+      }
+      return false;
+    },
+  };
 }
 
 function matchesDesigner(listing: Listing, designer: Brand) {
@@ -932,8 +952,9 @@ async function collectProviderCandidates(
 
   const designer =
     query.brandSlugs?.length === 1 ? registeredBrand(query.brandSlugs[0]) : undefined;
-  const inferred = query.brandSlugs?.length ? undefined : modelDesigner(query.text);
-  const requestedDesigner = designer ?? inferred;
+  const model =
+    query.brandSlugs?.length && !designer ? undefined : modelSearch(query.text, designer);
+  const requestedDesigner = designer ?? model?.designer;
   const textFallback = designer && needsDesignerText(registration.provider);
   const providerQuery = adaptQueryForProvider(
     registration.provider,
@@ -996,6 +1017,7 @@ async function collectProviderCandidates(
       // Check the batch before selecting a page so mismatches cannot fill it.
       const listings = response.listings.filter((listing) => {
         if (requestedDesigner && !matchesDesigner(listing, requestedDesigner)) return false;
+        if (model && !model.matches(listing)) return false;
         if (query.listingTypes?.length && !query.listingTypes.includes(listing.listingType))
           return false;
         if (!query.marketScope) return true;
@@ -1008,7 +1030,7 @@ async function collectProviderCandidates(
       summary.resultCount = listings.length;
       const totalCountReliable =
         !textFallback &&
-        !inferred &&
+        !model &&
         listings.length === response.listings.length &&
         state.totalCountReliable !== false &&
         droppedListings !== true;

@@ -30,10 +30,12 @@ ports and run Chromium.
 - Enter a directory name, alias or slug in the search bar or Brand filter.
   Issey Miyake, IM and イッセイミヤケ resolve to the same label. Only an exact
   match in the search bar activates the filter. Try `Rick Owens Tractor boots`.
-  The marketplace gets the full query. When a recognized designer prefix,
-  model term and garment type appear together, results also get a local
-  brand check. This checks the label only. The marketplace still handles
-  model relevance. Explicit Brand filters take precedence. Broad queries
+  The marketplace gets the full query. With a recognized designer prefix
+  or a single matching Brand filter, named model searches require the
+  model and garment type in one listing title or translation. For example,
+  `Balenciaga Track 2 sneakers` allows High and Low editions but excludes
+  Track 20 and a plain Track tagged EU 2. Adding `High` narrows the results.
+  A listing with an incomplete title may be missed. Broad queries
   like `Rick Owens boots` and collaborations marked with `x` stay free text.
   Closet Search checks single-designer results even when a marketplace
   supports brand filters. eBay and Grailed use a text query. Closet Search trusts a

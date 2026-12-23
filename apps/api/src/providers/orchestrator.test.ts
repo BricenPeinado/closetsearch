@@ -258,6 +258,14 @@ describe("runProviderSearch", () => {
           [offer("title", "Rick Owens Tractor boots"), offer("line", "Rick Owens DRKSHDW boots")],
           [offer("label", "Tractor boots", "Rick Owens")],
         ];
+        if (query.text === "Rick Owens Tractor boots") {
+          pages[0] = [
+            offer("other", "Rick Owens Kiss boots", "Rick Owens"),
+            offer("partial", "Rick Owens Tractorish boots", "Rick Owens"),
+          ];
+          pages[1][1] = offer("category", "Tractor jacket", "Rick Owens");
+          pages[2][0] = offer("label", "High Tractor boot EU 42", "Rick Owens");
+        }
         return {
           providerId: id,
           status: "success",
@@ -324,6 +332,56 @@ describe("runProviderSearch", () => {
     expect(more.listings.map((item) => item.id)).toEqual([id + ":label"]);
     expect(more.pagination.hasMore).toBe(false);
     expect(queries.slice(-3)).toEqual(Array(3).fill({ text: model.text }));
+    const filtered = await runProviderSearch(
+      { text: "Tractor boots", brandSlugs: ["rick-owens"], pageSize: 2 },
+      runtime,
+    );
+    expect(filtered.listings).toEqual(matches.listings);
+  });
+
+  it("checks model generations and variants in original and translated titles", async () => {
+    const provider: Provider = {
+      id: "mock",
+      name: "Mock Closet",
+      capabilities: { supportsBrandFilter: true, supportsSearch: true },
+      async search() {
+        const listings = [
+          { title: "Track sneakers EU 2" },
+          { title: "Track 20 sneakers" },
+          { title: "Track 2 low sneakers" },
+          { title: "スニーカー", translatedTitle: "Track 2 High sneaker" },
+          { title: "Track 2 High sneakers", translatedTitle: "Sneakers" },
+          { title: "Track 2", translatedTitle: "Track sneakers" },
+          { title: "Sneakers", originalTitle: "Track 2 High sneakers" },
+        ].map((entry, index) => ({
+          ...createListing("mock:" + index),
+          ...entry,
+          brand: resolveCanonicalBrand("Balenciaga"),
+        }));
+        return {
+          providerId: "mock",
+          status: "success",
+          listings,
+          pagination: { page: 1, pageSize: 24, totalCount: listings.length, hasMore: false },
+        };
+      },
+    };
+    const runtime = createRuntime([{ mode: "mock", name: provider.name, provider }]);
+    async function search(text: string) {
+      const result = await runProviderSearch({ text }, runtime);
+      return result.listings.map((item) => item.id).sort();
+    }
+    expect(await search("Balenciaga Track 2 sneakers")).toEqual([
+      "mock:2",
+      "mock:3",
+      "mock:4",
+      "mock:6",
+    ]);
+    const high = await search("Balenciaga Track 2 High sneakers");
+    expect(high).toEqual(["mock:3", "mock:4", "mock:6"]);
+    expect(await search("Balenciaga Track 2 low sneakers")).toEqual(["mock:2"]);
+    expect(await search("Balenciaga Track 3 sneakers")).toEqual([]);
+    expect(await search("Balenciaga sneakers")).toHaveLength(7);
   });
 
   it("checks native designer results and preserves explicit filters and item queries", async () => {

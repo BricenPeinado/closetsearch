@@ -107,6 +107,7 @@ export function pieceIdentity(
   const signature = qualifiers.sort().join(" ");
   return {
     key: brand.slug + "|" + signature,
+    searchTerms: qualifiers,
     query: [brand.name, ...model, ...kinds].join(" "),
     taggedSize: size.label,
     sizeConflict: size.conflict,

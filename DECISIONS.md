@@ -13,15 +13,15 @@ when supplied. A fastening alone cannot establish a model. A title missing
 the fastening can miss a real match, but this keeps conflicting or unverified
 versions out of the same comparison and resale median.
 
-## 2026-12-23 · Designer checks for named models
+## 2026-12-23 · Designer and model checks
 
-Keep the entire item query for provider ranking. When the title parser
-recognizes a designer prefix and a model with a garment type, check the
-label locally before pagination and hide unfiltered totals. Prefer an
-explicit Brand filter. Leave generic descriptions, ambiguous short prefixes
-and marked collaborations unscoped to avoid excluding valid alternatives.
-This rule checks brand evidence only. Comparisons still require a matching
-model and compatible variants.
+Keep the entire item query for provider ranking. For a recognized designer
+and named model with a garment type, check the label and require all
+normalized model, garment and edition terms within one title before
+pagination. Accept original or translated titles. This can miss incomplete
+titles. Discovery allows extra qualifiers while offer comparisons require
+a matching model and compatible variants. Preserve explicit Brand filters
+and leave broad queries and marked collaborations to the provider.
 
 ## 2026-12-23 · Ranking delivery destinations
 
