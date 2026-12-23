@@ -8,6 +8,7 @@
 - [x] Continue past empty and duplicate-only batches without automatic request loops
 - [x] Check active, sold, auction and fixed-price filters against normalized marketplace responses before pagination
 - [x] Compare likely model matches, separate variants, and filter by size
+- [x] Separate fastening variants in same-piece offers and deal medians
 - [x] Keep regional and title-only size tags distinct in comparisons and deal estimates
 - [x] Check catalog prices and availability on detail visits and handle removed listings
 - [x] Exclude expired offers from active comparisons, projected savings and current research while retaining historical prices

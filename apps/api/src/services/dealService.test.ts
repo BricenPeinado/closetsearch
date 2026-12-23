@@ -124,6 +124,20 @@ describe("free deal discovery", () => {
     }
   });
 
+  it("requires enough sales of the same fastening before reporting a discount", () => {
+    const target = row(200, { title: "Alaska lace-up boots" });
+    const sales = prices.map((price) =>
+      row(price, { title: "Alaska Lace Up Boots", marketStatus: "sold" }),
+    );
+    expect(findDeals([target, ...sales], now)).toMatchObject([
+      { listingId: "ebay:200", basis: "confirmed_sold", comparableCount: 4 },
+    ]);
+    for (const title of ["Alaska Zip Boots", "Alaska Boots"]) {
+      const mixed = [...sales.slice(0, 3), { ...sales[3], title }];
+      expect(findDeals([target, ...mixed], now)).toEqual([]);
+    }
+  });
+
   it("keeps title-only sizes and incompatible sizing systems out of a sale median", () => {
     const title = "Balenciaga Alaska Boots";
     const target = row(200, { title: title + " EU 42", size: undefined });

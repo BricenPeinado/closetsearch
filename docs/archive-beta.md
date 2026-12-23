@@ -50,10 +50,13 @@ ports and run Chromium.
   Use Check more listings to include additional pages. A failed page can
   be retried without losing earlier offers or the selected size.
   Titles are normalized for designer aliases, size tokens and garment plurals.
-  Match keys retain model and variant terms. Listings may differ in fit,
-  condition and unreported details. Review the source. Auction bids, known
-  stale records, duplicate source identities and conflicting colors or materials
-  are excluded. Structured color and material take priority. When a field is
+  Match keys retain model and variant terms. For example, Tabi lace-up
+  boots can match Tabi lace up boots. Zip boots and boots without a stated
+  fastening stay out of that comparison and its price evidence.
+  Listings may differ in fit, condition and unreported details. Review the
+  source. Comparisons exclude auction bids, stale records, duplicate source
+  identities and conflicting colors or materials. Structured color and
+  material take priority. When a field is
   missing, recognized words in the title can supply evidence. Unknown variants
   remain possible matches in the shopping view.
   The same-size filter checks explicit tags in titles as well as provider

@@ -21,9 +21,25 @@ const colors = new Set(
 const materials = new Set(
   "leather cotton wool silk suede rubber nylon polyester canvas".split(" "),
 );
+// A fastening distinguishes editions of a known model. On its own it is
+// too generic to identify a model or justify a price comparison.
+const fastenings = new Set([
+  "laceup",
+  "slipon",
+  "pullon",
+  "zip",
+  "sidezip",
+  "backzip",
+  "frontzip",
+  "doublezip",
+  "halfzip",
+  "fullzip",
+  "quarterzip",
+]);
 const generic = new Set([
+  ...fastenings,
   ...materials,
-  ..."distressed oversized cropped long sleeve logo graphic cargo high low wide leg zip up lace winter snow quilted chunky classic basic sole platform slim fit straight double breasted padded bomber biker military puffer short hooded down".split(
+  ..."distressed oversized cropped long sleeve logo graphic cargo high low wide leg up lace winter snow quilted chunky classic basic sole platform slim fit straight double breasted padded bomber biker military puffer short hooded down".split(
     " ",
   ),
 ]);
@@ -37,6 +53,16 @@ function words(text: string) {
       .replace(/['’]/g, "")
       .match(/[\p{Letter}\p{Number}]+/gu) ?? []
   );
+}
+
+function titleWords(text: string) {
+  return words(text)
+    .join(" ")
+    .replace(/\blace ?up\b/g, "laceup")
+    .replace(/\b(slip|pull) on\b/g, "$1on")
+    .replace(/\bzip(?:ped|per| ?up)?\b/g, "zip")
+    .replace(/\b(side|back|front|double|half|full|quarter) zip\b/g, "$1zip")
+    .split(" ");
 }
 
 function singular(token: string) {
@@ -63,7 +89,7 @@ export function pieceIdentity(
   if (["unknown", "unknown-brand", "unbranded", "other", "no-brand"].includes(brand.slug)) return;
   const aliases = new Set([brand.name, brand.slug, ...(brand.aliases ?? [])].flatMap(words));
   const size = readTaggedSize(title, attributes.size);
-  const tokens = words(size.strippedTitle);
+  const tokens = titleWords(size.strippedTitle);
   const terms = [
     ...new Set(
       tokens.filter((t) => !aliases.has(t) && !noise.has(t) && !colors.has(t)).map(singular),
@@ -75,6 +101,7 @@ export function pieceIdentity(
   const qualifiers = terms.filter(
     (t) =>
       !generic.has(t) ||
+      fastenings.has(t) ||
       ["high", "low", "mini", "platform", "cropped", "short", "long", "wide", "slim"].includes(t),
   );
   const signature = qualifiers.sort().join(" ");

@@ -72,6 +72,29 @@ it("rejects conflicting material and color variants across structured fields and
   expect(offers.map((offer) => offer.id)).toEqual(["match"]);
 });
 
+it("separates fastenings without treating a closure as a model name", () => {
+  const boot = (title: string) =>
+    listing(title, 200, { title, brand: resolveCanonicalBrand("Margiela") });
+  const offers = pieceOffers(boot("Maison Margiela Tabi lace-up boots EU 42"), [
+    boot("Tabi zip boots"),
+    boot("Tabi boots"),
+    boot("Tabi slip-on boots"),
+    boot("Tabi lace up boot"),
+  ]);
+  expect(offers.map((offer) => offer.title)).toEqual(["Tabi lace up boot"]);
+
+  const key = (title: string) => pieceIdentity("Margiela", title)?.key;
+  expect(key("Tabi zip-up boots")).toBe(key("Tabi zipped boot"));
+  expect(key("Tabi side zipper boots")).toBe(key("Tabi side-zip boots"));
+  expect(key("Tabi side zip boots")).not.toBe(key("Tabi back zip boots"));
+  expect(key("Tabi slip on boots")).not.toBe(key("Tabi pull-on boots"));
+  expect(key("Replica half-zip jacket")).not.toBe(key("Replica full-zip jacket"));
+  expect(key("quarter zip sweater")).toBeUndefined();
+  for (const closure of ["lace-up", "zipper", "side zip", "slip-on", "pull on"]) {
+    expect(key(closure + " boots")).toBeUndefined();
+  }
+});
+
 it("excludes a superseded price or invalid rate from same-piece USD research", () => {
   const original = { currency: "JPY", amount: 20000 };
   const comparison = {

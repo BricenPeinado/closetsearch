@@ -5,6 +5,14 @@ dated, and easy to revisit. Earlier entries preserve the state and rationale at
 the time they were accepted; later decisions supersede production behavior where
 they conflict with preview-era wording.
 
+## 2026-12-23 · Fastenings in model comparisons
+
+Treat explicit fastening terms as part of a model's identity. Normalize
+common spellings such as lace-up and lace up. Keep zip location and length
+when supplied. A fastening alone cannot establish a model. A title missing
+the fastening can miss a real match, but this keeps conflicting or unverified
+versions out of the same comparison and resale median.
+
 ## 2026-12-23 · Designer checks for named models
 
 Keep the entire item query for provider ranking. When the title parser
