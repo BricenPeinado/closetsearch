@@ -7,6 +7,7 @@ import {
   sessionViewDeduplicator,
 } from "../engagement-client";
 import { formatMoney } from "../product-formatting";
+import { offerShippingSummary } from "../offer-pricing";
 import { observeContinuousListingView } from "../listing-view-observer";
 
 import { ListingPhoto } from "./listing-photo";
@@ -60,6 +61,7 @@ export function ListingCard({
     (displayPrice.currency !== originalPrice.currency ||
       displayPrice.amountMinor !== originalPrice.amountMinor);
   const status = listingStatus(listing);
+  const shipping = offerShippingSummary(listing);
   const marketplaceName = listing.source.name || "Unknown marketplace";
   const brandName = listing.brand.name.trim() || "Unknown brand";
   const sellerName = listing.seller?.displayName ?? listing.seller?.username;
@@ -228,10 +230,12 @@ export function ListingCard({
             <span>Sale price unconfirmed</span>
           ) : null}
           {convertedPrice ? <span>Originally {formatMoney(originalPrice)}</span> : null}
-          {listing.pricing?.shipping ? (
+          {shipping ? (
+            <span>{shipping.cardText}</span>
+          ) : listing.pricing?.shipping ? (
             <span>Shipping {formatMoney(listing.pricing.shipping)}</span>
           ) : null}
-          {listing.pricing?.landed ? (
+          {!shipping && listing.pricing?.landed ? (
             <span>Est. landed {formatMoney(listing.pricing.landed)}</span>
           ) : null}
         </div>

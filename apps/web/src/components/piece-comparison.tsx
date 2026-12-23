@@ -238,7 +238,8 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
                               (quote.cost.amount === 0
                                 ? " · Free shipping"
                                 : " + " + formatMoney(quote.cost, locale) + " shipping") +
-                              (quote.destination ? " to " + quote.destination : "")
+                              (quote.destination ? " to " + quote.destination : "") +
+                              (quote.note ? " · " + quote.note : "")
                             : [
                                 quote.note,
                                 usd && original.currency !== "USD"

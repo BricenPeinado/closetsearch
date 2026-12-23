@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { ApiClientError, fetchJson } from "../api-client";
 import { isListingEngagementEligible, recordEngagementEvent } from "../engagement-client";
 import { normalizeListingDetailPayload, type ListingWithContext } from "../listing-detail-data";
+import { offerShippingSummary } from "../offer-pricing";
 import {
   containsJapaneseText,
   formatDateTime,
@@ -158,6 +159,7 @@ function ListingDetail({
   const displayPrice = pricing?.display;
   const shippingPrice = pricing?.shipping ?? listing.shipping?.cost;
   const landedPrice = pricing?.landed;
+  const shipping = offerShippingSummary(listing, locale);
   const auction = listing.auction;
   const status = listingStatus(listing);
   const sellerName = listing.seller?.displayName ?? listing.seller?.username;
@@ -272,26 +274,47 @@ function ListingDetail({
                 value="Not available"
               />
             ) : null}
-            <PricingItem
-              label="Shipping"
-              note={
-                listing.shipping?.isFree
-                  ? "Marketplace reports free shipping."
-                  : listing.shipping?.type
-              }
-              value={
-                listing.shipping?.isFree
-                  ? "Free"
-                  : shippingPrice
-                    ? formatMoney(shippingPrice, locale)
-                    : "Not supplied"
-              }
-            />
-            <PricingItem
-              label="Estimated landed price"
-              note="Includes only sourced price components; duties and proxy fees may be excluded."
-              value={landedPrice ? formatMoney(landedPrice, locale) : "Not available"}
-            />
+            {shipping ? (
+              <>
+                <PricingItem
+                  label="Delivery"
+                  value={shipping.delivery}
+                  note={shipping.destination ? "Quoted to " + shipping.destination : undefined}
+                />
+                <PricingItem
+                  label="USD subtotal"
+                  value={shipping.subtotal ?? "Unavailable"}
+                  note={
+                    shipping.subtotal
+                      ? "Item plus shipping. Excludes taxes, duties and proxy fees."
+                      : "Check the full cost with the seller."
+                  }
+                />
+              </>
+            ) : (
+              <>
+                <PricingItem
+                  label="Shipping"
+                  note={
+                    listing.shipping?.isFree
+                      ? "Marketplace reports free shipping."
+                      : listing.shipping?.type
+                  }
+                  value={
+                    listing.shipping?.isFree
+                      ? "Free"
+                      : shippingPrice
+                        ? formatMoney(shippingPrice, locale)
+                        : "Not supplied"
+                  }
+                />
+                <PricingItem
+                  label="Estimated landed price"
+                  note="Includes sourced costs only. Duties and proxy fees may be excluded."
+                  value={landedPrice ? formatMoney(landedPrice, locale) : "Not available"}
+                />
+              </>
+            )}
           </div>
 
           {saveAction}

@@ -7,10 +7,14 @@ test("brand search → model offers → same tagged size → another detail", as
   await input.fill("Balenciaga");
   await input.press("Enter");
   await expect(page.locator(".listing-card__link")).toHaveCount(4);
+  await expect(page.getByText("$432.00 incl. shipping to US", { exact: true })).toBeVisible();
   await page
     .getByRole("heading", { name: "Balenciaga Alaska Snow Boots Black EU 42", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "Description", exact: true })).toBeVisible();
+  const pricing = page.locator(".listing-detail__pricing");
+  await expect(pricing).toContainText("Shipping $12.00");
+  await expect(pricing).toContainText("$432.00");
   const panel = page.getByRole("region", { name: "Compare prices" });
   await expect(panel.locator("li")).toHaveCount(2);
   const jump = page.getByRole("button", { name: "Jump to price comparison" });
@@ -82,6 +86,8 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
   }
   const target = fixture(0, "ebay", "eBay");
   target.size = undefined;
+  // The free flag conflicts with the fixture's $12 fee.
+  target.shipping = { ...target.shipping, isFree: true };
   await page.route(api + "/listings/" + encodeURIComponent(target.id), (route) =>
     route.fulfill({ json: { listing: target } }),
   );
@@ -132,7 +138,11 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
     });
   });
   await page.goto("/search?q=Balenciaga");
+  await expect(page.locator(".listing-card__prices").first()).toContainText("Shipping unconfirmed");
   await page.locator(".listing-card__link").first().click();
+  const pricing = page.locator(".listing-detail__pricing");
+  await expect(pricing).toContainText("Shipping unconfirmed");
+  await expect(pricing).not.toContainText("Free");
   const panel = page.getByRole("region", { name: "Compare prices" });
   await expect(page.getByText("EU 42 (from title)", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Size EU 42 only" }).click();
@@ -151,6 +161,7 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
   await expect(offers.last()).toContainText("Grailed");
   await expect(panel).toContainText("$120.00 less");
   await panel.getByRole("checkbox", { name: "Include quoted shipping" }).check();
+  await expect(panel).toContainText("This listing · Shipping unconfirmed");
   await expect(offers.first()).toContainText("Grailed");
   await expect(offers.last()).toContainText("Item only");
   await expect(offers.last()).toContainText("Shipping unconfirmed");

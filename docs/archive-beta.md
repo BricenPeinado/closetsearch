@@ -67,6 +67,11 @@ ports and run Chromium.
   size fields. EU 42, EU42 and 42 EU agree. US 42 and an unqualified 42
   stay separate. Conflicting labels do not qualify for a same-size filter
   or pricing evidence. Always confirm fit and measurements with the seller.
+- Cards and detail pages show a USD subtotal for active fixed-price offers
+  with confirmed shipping and a usable USD price. A conflicting free flag
+  and paid fee produce **Shipping unconfirmed**. When conversion is missing,
+  a valid fee stays visible in the original currency. A marketplace landed
+  estimate cannot substitute for a verified subtotal.
 - Price comparisons start with item asks. The optional shipping view adds an
   explicit buyer quote in the source currency before rounding to USD. Unknown,
   restricted or conflicting quotes stay visible as item-only prices. Savings

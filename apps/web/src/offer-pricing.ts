@@ -7,6 +7,7 @@ import {
   type Listing,
   type Money,
 } from "@closetsearch/shared";
+import { formatMinorMoney, formatMoney } from "./product-formatting";
 
 interface ShippingQuote {
   cents?: number;
@@ -53,7 +54,7 @@ export function quoteWithShipping(item: Listing): ShippingQuote {
 
   // Round after adding in source currency so two partial cents cannot inflate the total.
   const fx = listedConversion(item, "USD");
-  if (!fx) return unavailable;
+  if (!fx) return { ...unavailable, cost, destination };
   const converted = convertMoneyWithQuote(
     {
       amount: total / 10 ** getCurrencyFractionDigits(original.currency),
@@ -68,5 +69,31 @@ export function quoteWithShipping(item: Listing): ShippingQuote {
       fetchedAt: fx.exchangeRateTimestamp,
     },
   );
-  return converted?.amountMinor ? { cents: converted.amountMinor, cost, destination } : unavailable;
+  return converted?.amountMinor
+    ? { cents: converted.amountMinor, cost, destination }
+    : { ...unavailable, cost, destination };
+}
+
+/** Keep current asks separate from historical prices and auction estimates. */
+export function offerShippingSummary(item: Listing, locale?: string) {
+  if (item.listingType !== "buy_now" || listingStatus(item) !== "active") return;
+  const { cents, cost, destination, note } = quoteWithShipping(item);
+  const reason = note ?? "Shipping unconfirmed";
+  const delivery = !cost
+    ? reason
+    : cost.amount === 0
+      ? "Free shipping"
+      : "Shipping " + formatMoney(cost, locale);
+  const subtotal = cents === undefined ? undefined : formatMinorMoney(cents, "USD", locale);
+  const route = destination ? " to " + destination : "";
+  return {
+    delivery,
+    destination,
+    subtotal,
+    cardText: subtotal
+      ? subtotal + " incl. shipping" + route
+      : cost
+        ? delivery + route + " · " + reason
+        : reason,
+  };
 }
