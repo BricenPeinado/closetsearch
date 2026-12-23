@@ -832,6 +832,8 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
   const userId = session?.userId;
   const [likes, setLikes] = useState<Like[]>([]);
   const [likedListings, setLikedListings] = useState<LikedListing[]>([]);
+  const [likesStatus, setLikesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!userId) {
@@ -842,10 +844,13 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
 
     const controller = new AbortController();
 
-    void fetchJson<LikesResponse>("/me/likes", controller.signal)
+    setLikesStatus("loading");
+    void fetchJson<LikesResponse>("/me/likes", controller.signal, "no-store")
       .then((response) => {
+        if (controller.signal.aborted) return;
         setLikes(response.likes);
         setLikedListings(response.likedListings);
+        setLikesStatus("ready");
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -854,18 +859,19 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
           }
           setLikes([]);
           setLikedListings([]);
+          setLikesStatus("error");
         }
       });
 
     return () => {
       controller.abort();
     };
-  }, [onAuthFailure, userId]);
+  }, [attempt, onAuthFailure, userId]);
 
   async function toggleLike(
     listing: Listing,
     nextLiked: boolean,
-    surface: ListingCardEngagementContext["surface"] | "unknown" = "unknown",
+    surface: ListingCardEngagementContext["surface"] | "listing_detail" | "unknown" = "unknown",
   ) {
     if (!userId) {
       return;
@@ -1005,8 +1011,72 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
     likes,
     likedListingIds: new Set(likes.map((like) => like.listingId)),
     likedListings,
+    likesStatus,
+    retryLikes: () => setAttempt((value) => value + 1),
     toggleLike,
   };
+}
+
+function PieceSave({
+  listing,
+  onAuthFailure,
+  session,
+}: {
+  listing: Listing;
+  onAuthFailure: () => void;
+  session: AuthResponse | null;
+}) {
+  const { likedListingIds, likesStatus, retryLikes, toggleLike } = useLikes(session, onAuthFailure);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const saved = likedListingIds.has(listing.id);
+
+  async function changeSaved() {
+    setPending(true);
+    setError(false);
+    try {
+      await toggleLike(listing, !saved, "listing_detail");
+    } catch {
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!session) {
+    return (
+      <Link className="secondary-button link-button" state={{ saveId: listing.id }} to="/login">
+        Log in to save this piece
+      </Link>
+    );
+  }
+  if (likesStatus === "error") {
+    return (
+      <div className="inline-actions">
+        <span role="alert">Couldn’t load your saved pieces.</span>
+        <button type="button" className="secondary-button" onClick={retryLikes}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (likesStatus === "loading") return <span role="status">Checking saved pieces…</span>;
+
+  return (
+    <div className="inline-actions">
+      <button
+        aria-pressed={saved}
+        className="secondary-button"
+        disabled={pending}
+        onClick={changeSaved}
+        type="button"
+      >
+        {pending ? "Updating…" : saved ? "Remove from likes" : "Save to likes"}
+      </button>
+      {saved && !pending ? <Link to="/profile">View liked items in Profile</Link> : null}
+      {error ? <span role="alert">Couldn’t update your likes. Please try again.</span> : null}
+    </div>
+  );
 }
 
 function ListingGrid({
@@ -4942,6 +5012,8 @@ function LoginRoutePage({
   session: AuthResponse | null;
 }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const saveId: unknown = state?.saveId;
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string>();
@@ -4961,7 +5033,13 @@ function LoginRoutePage({
       onAuthSuccess(nextSession);
 
       startTransition(() => {
-        navigate(hasCompletedOnboarding(nextSession) ? "/profile" : "/onboarding");
+        if (!hasCompletedOnboarding(nextSession)) {
+          navigate("/onboarding");
+        } else if (typeof saveId === "string" && saveId && saveId !== "." && saveId !== "..") {
+          navigate("/listings/" + encodeURIComponent(saveId), { replace: true });
+        } else {
+          navigate("/profile");
+        }
       });
     } catch (error: unknown) {
       setErrorMessage(getAuthErrorMessage(error, "Login failed."));
@@ -5410,7 +5488,23 @@ export function AppLayout() {
           />
           <Route element={<BrandsRoutePage />} path="/brands" />
           <Route element={<BrandDetailRoutePage />} path="/brands/:slug" />
-          <Route element={<ListingDetailRoutePage />} path="/listings/:listingId" />
+          <Route
+            element={
+              <ListingDetailRoutePage
+                renderSave={(listing) =>
+                  isSessionLoading ? null : (
+                    <PieceSave
+                      key={session?.userId}
+                      listing={listing}
+                      onAuthFailure={handleSessionExpired}
+                      session={session}
+                    />
+                  )
+                }
+              />
+            }
+            path="/listings/:listingId"
+          />
           <Route element={<NotFoundPage />} path="*" />
         </Routes>
       </main>

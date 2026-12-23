@@ -81,6 +81,11 @@ ports and run Chromium.
   the detail page labels the last price and continues to show available
   alternatives. It suppresses savings and resale estimates for that offer.
   Expired asks are excluded from current pricing research.
+- Open a piece and choose **Save to likes**. If signed out, log in first.
+  Accounts with completed onboarding return to the piece for confirmation.
+  The saved listing appears in **Profile → Liked items**. Open it from
+  there to compare current offers or remove it. Saving does not reserve
+  the piece or guarantee that the listing stays available.
 - Account research screens for active fixed-price listings at least 15% below
   the comparison median. Compare the same inferred model, color, material,
   condition, tagged size and currency. A missing attribute cannot match a known

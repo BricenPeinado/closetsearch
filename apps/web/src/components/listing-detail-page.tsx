@@ -131,10 +131,12 @@ function ListingGallery({ listing }: { listing: ListingWithContext }) {
 function ListingDetail({
   listing,
   locale,
+  saveAction,
   timeZone,
 }: {
   listing: ListingWithContext;
   locale: string;
+  saveAction?: React.ReactNode;
   timeZone: string;
 }) {
   const originalTitle = listing.originalTitle ?? listing.title;
@@ -289,6 +291,7 @@ function ListingDetail({
             />
           </div>
 
+          {saveAction}
           {listing.listingType === "auction" ? (
             <section aria-labelledby="auction-state-heading" className="auction-state">
               <div className="section-heading">
@@ -471,12 +474,22 @@ function ListingDetail({
   );
 }
 
-export function ListingDetailRoutePage() {
-  const { listingId = "" } = useParams();
-  return <CatalogListing key={listingId} listingId={safeDecodeListingId(listingId)} />;
+interface DetailActions {
+  renderSave?: (listing: Listing) => React.ReactNode;
 }
 
-function CatalogListing({ listingId }: { listingId: string }) {
+export function ListingDetailRoutePage({ renderSave }: DetailActions) {
+  const { listingId = "" } = useParams();
+  return (
+    <CatalogListing
+      key={listingId}
+      listingId={safeDecodeListingId(listingId)}
+      renderSave={renderSave}
+    />
+  );
+}
+
+function CatalogListing({ listingId, renderSave }: DetailActions & { listingId: string }) {
   const locale = getPreferredLocale();
   const timeZone = getPreferredTimeZone();
   const [attempt, setAttempt] = useState(0);
@@ -558,5 +571,12 @@ function CatalogListing({ listingId }: { listingId: string }) {
     );
   }
 
-  return <ListingDetail listing={state.listing} locale={locale} timeZone={timeZone} />;
+  return (
+    <ListingDetail
+      listing={state.listing}
+      locale={locale}
+      saveAction={renderSave?.(state.listing)}
+      timeZone={timeZone}
+    />
+  );
 }

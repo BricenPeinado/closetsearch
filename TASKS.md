@@ -17,6 +17,7 @@
 - [x] Verify stored conversions and keep fallback prices consistent across display, ranking and comparison
 - [x] Compare item prices with quoted shipping and separate incomplete quotes
 - [x] Make market research free to accounts and separate sold and asking evidence
+- [x] Save or remove a piece directly from its detail page and return there after login
 - [x] Evaluate the 15% cutoff using exact minor units, including half-unit medians
 - [x] Link the observations behind each deal's median and range, with source and time
 - [x] Keep sold status separate from a confirmed sale amount across marketplace adapters, ingestion and listing detail

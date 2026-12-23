@@ -130,6 +130,43 @@ test("signed-in onboarding and likes persist through the API-backed UI", async (
   await expect(page.getByRole("button", { name: "Remove from likes" }).first()).toBeVisible();
 });
 
+test("saving a piece from its detail page survives login and reload", async ({
+  page,
+}, testInfo) => {
+  const username = await signUp(page, testInfo);
+  await page.getByLabel("Favorite brands").fill("Balenciaga");
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page).toHaveURL("/");
+  await page.context().clearCookies();
+  await page.goto("/search?q=Balenciaga");
+  const title = "Balenciaga Alaska Snow Boots Black EU 42";
+  await page.getByRole("heading", { name: title, exact: true }).click();
+  const detail = page.locator("article.listing-detail");
+  await detail.getByRole("link", { name: "Log in to save this piece" }).click();
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(detail.getByRole("heading", { level: 1 })).toHaveText(title);
+
+  const save = detail.getByRole("button", { name: "Save to likes" });
+  const remove = detail.getByRole("button", { name: "Remove from likes" });
+  await expect(save).toBeEnabled();
+  await page.route(`${apiUrl}/me/likes`, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await save.click();
+  await expect(detail.getByRole("alert")).toContainText("Couldn’t update your likes");
+  await expect(save).toHaveAttribute("aria-pressed", "false");
+  await save.click();
+  await expect(remove).toBeEnabled();
+  await page.reload();
+  await expect(remove).toHaveAttribute("aria-pressed", "true");
+  await detail.getByRole("link", { name: "View liked items in Profile" }).click();
+  await page.getByRole("heading", { name: title, exact: true }).click();
+  await remove.click();
+  await expect(save).toBeEnabled();
+  await page.reload();
+  await expect(save).toHaveAttribute("aria-pressed", "false");
+});
+
 test("signed-in watchlists persist through create, edit, and delete", async ({
   page,
 }, testInfo) => {
