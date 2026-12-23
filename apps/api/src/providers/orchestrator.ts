@@ -10,6 +10,7 @@ import type {
 import {
   brandFromTitle,
   listingStatus,
+  pieceIdentity,
   registeredBrand,
   type Brand,
   type Listing,
@@ -601,6 +602,14 @@ function designerQuery(query: ProviderSearchRequest["query"], designer: Brand) {
   };
 }
 
+// A named model and garment type give enough context to check the leading
+// designer locally. Leave broad searches and collaborations to the provider.
+function modelDesigner(text: string) {
+  const designer = brandFromTitle(text);
+  if (!designer || /(?:^|\s)(?:x|collab|collaboration)(?:\s|$)|[×&+]/iu.test(text)) return;
+  return pieceIdentity(designer.name, text) ? designer : undefined;
+}
+
 function matchesDesigner(listing: Listing, designer: Brand) {
   const { brand } = listing;
   if (brand.slug === "unknown" || brand.slug === "unknown-brand") {
@@ -923,6 +932,8 @@ async function collectProviderCandidates(
 
   const designer =
     query.brandSlugs?.length === 1 ? registeredBrand(query.brandSlugs[0]) : undefined;
+  const inferred = query.brandSlugs?.length ? undefined : modelDesigner(query.text);
+  const requestedDesigner = designer ?? inferred;
   const textFallback = designer && needsDesignerText(registration.provider);
   const providerQuery = adaptQueryForProvider(
     registration.provider,
@@ -984,7 +995,7 @@ async function collectProviderCandidates(
       // Providers may return mixed inventory even for a scoped request.
       // Check the batch before selecting a page so mismatches cannot fill it.
       const listings = response.listings.filter((listing) => {
-        if (designer && !matchesDesigner(listing, designer)) return false;
+        if (requestedDesigner && !matchesDesigner(listing, requestedDesigner)) return false;
         if (query.listingTypes?.length && !query.listingTypes.includes(listing.listingType))
           return false;
         if (!query.marketScope) return true;
@@ -997,6 +1008,7 @@ async function collectProviderCandidates(
       summary.resultCount = listings.length;
       const totalCountReliable =
         !textFallback &&
+        !inferred &&
         listings.length === response.listings.length &&
         state.totalCountReliable !== false &&
         droppedListings !== true;

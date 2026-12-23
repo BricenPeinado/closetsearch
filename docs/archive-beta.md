@@ -29,10 +29,14 @@ ports and run Chromium.
   cursor within a scan stops that provider and flags reduced coverage.
 - Enter a directory name, alias or slug in the search bar or Brand filter.
   Issey Miyake, IM and イッセイミヤケ resolve to the same label. Only an exact
-  match in the search bar activates the filter. Item queries and explicit
-  filters for other designers stay intact. For a single registered designer,
-  Closet Search verifies returned listings, including results from native
-  brand filters. eBay and Grailed use a text query. Closet Search trusts a
+  match in the search bar activates the filter. Try `Rick Owens Tractor boots`.
+  The marketplace gets the full query. When a recognized designer prefix,
+  model term and garment type appear together, results also get a local
+  brand check. This checks the label only. The marketplace still handles
+  model relevance. Explicit Brand filters take precedence. Broad queries
+  like `Rick Owens boots` and collaborations marked with `x` stay free text.
+  Closet Search checks single-designer results even when a marketplace
+  supports brand filters. eBay and Grailed use a text query. Closet Search trusts a
   structured brand first. If the brand is missing, a designer prefix can
   supply evidence. A title alone cannot verify authenticity. The unfiltered
   marketplace total is hidden. Multiple labels and unsupported filters stay

@@ -251,8 +251,11 @@ describe("runProviderSearch", () => {
         queries.push(query);
         const page = pagination?.page ?? 1;
         const pages = [
-          [offer("wrong", "Rick Owens boots", "Gucci"), offer("style", "Rick Owens style boots")],
-          [offer("title", "Rick Owens boots"), offer("line", "Rick Owens DRKSHDW boots")],
+          [
+            offer("wrong", "Rick Owens Tractor boots", "Gucci"),
+            offer("style", "Rick Owens style Tractor boots"),
+          ],
+          [offer("title", "Rick Owens Tractor boots"), offer("line", "Rick Owens DRKSHDW boots")],
           [offer("label", "Tractor boots", "Rick Owens")],
         ];
         return {
@@ -308,6 +311,19 @@ describe("runProviderSearch", () => {
     );
     expect(next.listings.map((item) => item.id)).toEqual([id + ":label"]);
     expect(next.pagination.hasMore).toBe(false);
+
+    const model = { text: "Rick Owens Tractor boots", pageSize: 2 };
+    const matches = await runProviderSearch(model, runtime);
+    expect(matches.listings.map((item) => item.id)).toEqual([id + ":title"]);
+    expect(matches.listings[0].brand.slug).toBe("unknown-brand");
+    expect(matches.pagination.totalCount).toBeUndefined();
+    const more = await runProviderSearch(
+      { ...model, cursor: matches.pagination.nextCursor },
+      runtime,
+    );
+    expect(more.listings.map((item) => item.id)).toEqual([id + ":label"]);
+    expect(more.pagination.hasMore).toBe(false);
+    expect(queries.slice(-3)).toEqual(Array(3).fill({ text: model.text }));
   });
 
   it("checks native designer results and preserves explicit filters and item queries", async () => {
@@ -319,10 +335,14 @@ describe("runProviderSearch", () => {
       async search({ query }) {
         queries.push(query);
         const listings = [
-          { ...createListing("mock:1"), brand: resolveCanonicalBrand("CDG") },
+          {
+            ...createListing("mock:1"),
+            title: "Homme Plus jacket",
+            brand: resolveCanonicalBrand("CDG"),
+          },
           {
             ...createListing("mock:2"),
-            title: "CDG jacket",
+            title: "CDG Homme Plus jacket",
             brand: resolveCanonicalBrand("Gucci"),
           },
         ];
@@ -347,6 +367,18 @@ describe("runProviderSearch", () => {
       { text: "CDG jacket" },
       { text: "CDG", brandSlugs: ["gucci"] },
     ]);
+
+    const text = "CDG Homme Plus jacket";
+    const scoped = await runProviderSearch({ text }, runtime);
+    expect(scoped.listings.map((item) => item.id)).toEqual(["mock:1"]);
+    expect(queries.at(-1)).toEqual({ text });
+    const explicit = await runProviderSearch({ text, brandSlugs: ["gucci"] }, runtime);
+    expect(explicit.listings.map((item) => item.id)).toEqual(["mock:2"]);
+    for (const term of ["CDG x Gucci jacket", "IM pleats jacket", "Homme Plus jacket"]) {
+      const broad = await runProviderSearch({ text: term }, runtime);
+      expect(broad.listings).toHaveLength(2);
+      expect(broad.pagination.totalCount).toBe(2);
+    }
   });
 
   it("returns a failure summary when a provider cannot support the requested query capability", async () => {

@@ -5,6 +5,16 @@ dated, and easy to revisit. Earlier entries preserve the state and rationale at
 the time they were accepted; later decisions supersede production behavior where
 they conflict with preview-era wording.
 
+## 2026-12-23 · Designer checks for named models
+
+Keep the entire item query for provider ranking. When the title parser
+recognizes a designer prefix and a model with a garment type, check the
+label locally before pagination and hide unfiltered totals. Prefer an
+explicit Brand filter. Leave generic descriptions, ambiguous short prefixes
+and marked collaborations unscoped to avoid excluding valid alternatives.
+This rule checks brand evidence only. Comparisons still require a matching
+model and compatible variants.
+
 ## 2026-12-23 · Comparing shipping quotes
 
 Default to item prices and let shoppers opt into quoted shipping. Add in

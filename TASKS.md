@@ -4,6 +4,7 @@
 
 - [x] Resolve designer names and aliases in the Brand filter and verify single-label fallback against eBay and Grailed fixtures
 - [x] Resolve exact designer searches in the main search bar and check provider results against the requested label
+- [x] Check designer prefixes on named model searches before paging through mixed marketplace results
 - [x] Continue past empty and duplicate-only batches without automatic request loops
 - [x] Check active, sold, auction and fixed-price filters against normalized marketplace responses before pagination
 - [x] Compare likely model matches, separate variants, and filter by size
