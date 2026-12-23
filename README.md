@@ -93,11 +93,18 @@ Requires Node 24.x and Corepack/pnpm.
 
 ```sh
 corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @closetsearch/shared --filter @closetsearch/providers --filter @closetsearch/ml build
 corepack pnpm dev
 ```
 
-The default non-production provider mode is mock and the default local/test
-persistence option is SQLite. Fixture listings are visibly marked as mock and
+The API development command loads `apps/api/dev.env` to select SQLite.
+An exported `PERSISTENCE_DRIVER` takes precedence. Keep secrets out of the
+tracked defaults file. Production startup still requires explicit PostgreSQL
+configuration. Local development uses mock inventory by default.
+
+Open [the local Balenciaga search](http://localhost:5173/search?q=Balenciaga)
+after both servers start. The [API health check](http://localhost:4000/health/live)
+should respond on port 4000. Fixture listings are visibly marked as mock and
 must never be presented as live marketplace inventory.
 
 For the production-like topology:

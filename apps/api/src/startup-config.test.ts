@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 import { validateStartupEnvironment } from "./startup-config.js";
 
@@ -17,6 +19,14 @@ const validProductionEnvironment = {
 };
 
 describe("startup environment validation", () => {
+  it("starts with local defaults while keeping SQLite out of production", () => {
+    const defaults = parseEnv(readFileSync(new URL("../dev.env", import.meta.url), "utf8"));
+    expect(validateStartupEnvironment(defaults).persistenceDriver).toBe("sqlite");
+    expect(() => validateStartupEnvironment({ ...defaults, NODE_ENV: "production" })).toThrow(
+      /sqlite is forbidden in production/,
+    );
+  });
+
   it("accepts a fail-closed production configuration", () => {
     expect(validateStartupEnvironment(validProductionEnvironment)).toMatchObject({
       host: "127.0.0.1",

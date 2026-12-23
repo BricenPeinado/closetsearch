@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --env-file=dev.env src/server.ts",
     "build": "tsc -p tsconfig.json && mkdir -p dist/db/schema dist/db/postgres/migrations && cp -R src/db/schema/. dist/db/schema && cp -R src/db/postgres/migrations/. dist/db/postgres/migrations && cp -R dist/apps/api/src/. dist/",
     "start": "node dist/server.js",
     "lint": "eslint src --ext .ts && eslint vitest.config.ts",
