@@ -5453,7 +5453,9 @@ export function AppLayout() {
           <Route
             element={
               isSessionLoading ? (
-                <StateCard body="Checking your session." title="Fetching history" />
+                <RecentSearchesPage>
+                  <StateCard body="Checking your session." title="Fetching history" />
+                </RecentSearchesPage>
               ) : session || allowGuestHistory ? (
                 <RecentSearchesRoutePage
                   key={session?.userId ?? "guest"}
@@ -5461,10 +5463,12 @@ export function AppLayout() {
                   session={session}
                 />
               ) : (
-                <StateCard
-                  body="Reload to check your session or log in to see your account searches."
-                  title="Recent searches paused"
-                />
+                <RecentSearchesPage>
+                  <StateCard
+                    body="Reload to check your session or log in to see your account searches."
+                    title="Recent searches paused"
+                  />
+                </RecentSearchesPage>
               )
             }
             path="/recent-searches"
