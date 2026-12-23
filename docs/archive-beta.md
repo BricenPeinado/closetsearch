@@ -6,7 +6,10 @@ Use Node 24 and the locked pnpm workspace. Run `corepack pnpm install --frozen-l
 and `corepack pnpm build`. Follow the root README for local API and web startup.
 Keep mock mode for deterministic testing. Search Balenciaga, open the EU 42
 Alaska Snow Boots at $420, and compare two other examples. Filtering to 42
-leaves the $345 example. The high variant should stay separate. No example is
+leaves the $345 example. With all sizes shown, enable **Include quoted shipping**.
+The $345 offer ships free and moves ahead of the $310 offer with $48 shipping.
+The $420 offer has a $432 subtotal, a difference of $87 from the $345 example.
+The high variant should stay separate. No example is
 a real offer. Run `corepack pnpm test:e2e` on a machine that can bind loopback
 ports and run Chromium.
 
@@ -53,7 +56,11 @@ ports and run Chromium.
   size fields. EU 42, EU42 and 42 EU agree. US 42 and an unqualified 42
   stay separate. Conflicting labels do not qualify for a same-size filter
   or pricing evidence. Always confirm fit and measurements with the seller.
-- Price comparisons use item asks before shipping, duties, taxes or proxy fees.
+- Price comparisons start with item asks. The optional shipping view adds an
+  explicit buyer quote in the source currency before rounding to USD. Unknown,
+  restricted or conflicting quotes stay visible as item-only prices. Savings
+  require the same known destination country. Check delivery eligibility,
+  taxes, import duties and proxy fees with the marketplace.
   Supported non-USD prices can use [ECB rates via Frankfurter](https://frankfurter.dev/).
   Only currency codes are sent. Set `FX_ENABLED=false` to opt out of lookups.
   When a lookup fails, a saved conversion can be used if its source and date

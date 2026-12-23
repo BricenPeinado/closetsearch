@@ -5,6 +5,15 @@ dated, and easy to revisit. Earlier entries preserve the state and rationale at
 the time they were accepted; later decisions supersede production behavior where
 they conflict with preview-era wording.
 
+## 2026-12-23 · Comparing shipping quotes
+
+Default to item prices and let shoppers opt into quoted shipping. Add in
+the source currency and convert the combined amount once. Rank incomplete
+quotes after USD subtotals. Show a savings figure only for two known
+matching destination countries. The quote excludes duties, taxes and proxy
+fees. Keep shipping out of market medians and the resale calculator's
+purchase amount so shoppers can include it in their own expense estimates.
+
 ## 2026-12-22 · Archive discovery and free research
 
 Prioritize brand search, continuous browsing and price comparison. Match

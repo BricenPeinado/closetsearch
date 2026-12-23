@@ -365,6 +365,34 @@ body {
   letter-spacing: -0.04em;
   margin: 0.25rem 0;
 }
+.piece-compare__shipping {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 1rem;
+  border-block: 1px solid var(--line);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.35rem 0;
+}
+.piece-compare__shipping label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+.piece-compare__shipping input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: #181715;
+}
+.piece-compare li a > span {
+  overflow-wrap: anywhere;
+}
 .piece-compare button[aria-pressed="true"] {
   background: #181715;
   color: white;

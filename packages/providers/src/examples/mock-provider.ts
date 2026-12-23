@@ -20,6 +20,7 @@ export interface RawMockListing {
   imageHref: string;
   listingHref: string;
   amount: number;
+  shippingAmount?: number;
   currencyCode: string;
   department: string;
   taggedSize?: string;
@@ -128,12 +129,12 @@ const rawMockListings: RawMockListing[] = [
   },
   ...(
     [
-      ["001", "Alaska Snow Boots", "42", 420, "excellent"],
-      ["002", "Alaska Boots", "42", 345, "good"],
-      ["003", "Alaska Snow Boots", "41", 310, "fair"],
+      ["001", "Alaska Snow Boots", "42", 420, "excellent", 12],
+      ["002", "Alaska Boots", "42", 345, "good", 0],
+      ["003", "Alaska Snow Boots", "41", 310, "fair", 48],
       ["004", "Alaska High Snow Boots", "42", 525, "excellent"],
     ] as const
-  ).map(([id, model, size, amount, wear]): RawMockListing => ({
+  ).map(([id, model, size, amount, wear, shippingAmount]): RawMockListing => ({
     id: "mock-boot-" + id,
     headline: "Balenciaga " + model + " Black EU " + size,
     description:
@@ -149,6 +150,7 @@ const rawMockListings: RawMockListing[] = [
     imageHref: "https://mock.closetsearch.dev/images/alaska-" + id + ".jpg",
     listingHref: "https://mock.closetsearch.dev/listings/mock-boot-" + id,
     amount,
+    shippingAmount,
     currencyCode: "USD",
     department: "footwear",
     taggedSize: size,
@@ -164,6 +166,10 @@ function normalizeBrand(raw: RawMockListing) {
 
 export function normalizeMockListing(raw: RawMockListing): Listing {
   const price = createMoneyFromMajor(raw.amount, raw.currencyCode);
+  const shipping =
+    raw.shippingAmount === undefined
+      ? undefined
+      : createMoneyFromMajor(raw.shippingAmount, raw.currencyCode);
 
   if (!price) {
     throw new Error("Mock fixture contains invalid money.");
@@ -194,7 +200,11 @@ export function normalizeMockListing(raw: RawMockListing): Listing {
     price,
     pricing: {
       original: price,
+      shipping,
     },
+    shipping: shipping
+      ? { available: true, cost: shipping, isFree: shipping.amount === 0, destinationCountry: "US" }
+      : undefined,
     category: raw.department,
     size: raw.taggedSize,
     condition: raw.wear,

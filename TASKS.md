@@ -13,6 +13,7 @@
 - [x] Preserve provider color and material and separate pricing evidence for different variants
 - [x] Default foreign-currency display to sourced USD when a quote is available
 - [x] Verify stored conversions and keep fallback prices consistent across display, ranking and comparison
+- [x] Compare item prices with quoted shipping and separate incomplete quotes
 - [x] Make market research free to accounts and separate sold and asking evidence
 - [x] Evaluate the 15% cutoff using exact minor units, including half-unit medians
 - [x] Link the observations behind each deal's median and range, with source and time

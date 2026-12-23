@@ -12,7 +12,8 @@ import {
 } from "@closetsearch/shared";
 import { fetchJson } from "../api-client";
 import { mergeUniqueListings } from "../listing-pagination";
-import { formatMoney } from "../product-formatting";
+import { formatMinorMoney, formatMoney } from "../product-formatting";
+import { quoteWithShipping } from "../offer-pricing";
 import { ListingPhoto } from "./listing-photo";
 
 export function PieceComparison({ listing, locale }: { listing: Listing; locale: string }) {
@@ -28,6 +29,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
   const [cursor, setCursor] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [sameSize, setSameSize] = useState(false);
+  const [includeShipping, setIncludeShipping] = useState(false);
   useEffect(() => {
     if (!query) return;
     const controller = new AbortController();
@@ -71,16 +73,29 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
   const next = result?.pagination?.hasMore ? result.pagination.nextCursor : undefined;
   const matches = pieceOffers(listing, result?.listings ?? []).map((item) => ({
     item,
+    quote: includeShipping ? quoteWithShipping(item) : undefined,
     size: readTaggedSize(item.translatedTitle ?? item.title, item.size),
   }));
+  if (includeShipping) {
+    matches.sort((a, b) => (a.quote?.cents ?? Infinity) - (b.quote?.cents ?? Infinity));
+  }
   const offers = sameSize
     ? matches.filter(({ size }) => size.label && size.label === identity?.taggedSize)
     : matches;
-  const current =
-    listing.listingType === "buy_now" && listingStatus(listing) === "active"
+  const currentQuote = includeShipping ? quoteWithShipping(listing) : undefined;
+  const current = includeShipping
+    ? currentQuote?.cents
+    : listing.listingType === "buy_now" && listingStatus(listing) === "active"
       ? usdCents(listing)
       : undefined;
-  const cheapest = offers[0] && usdCents(offers[0].item);
+  const cheapest = includeShipping
+    ? offers.find(
+        ({ quote }) =>
+          quote?.cents !== undefined &&
+          quote.destination &&
+          quote.destination === currentQuote?.destination,
+      )?.quote?.cents
+    : offers[0] && usdCents(offers[0].item);
   const savings = current && cheapest && current > cheapest ? current - cheapest : undefined;
   return (
     <section className="piece-compare" aria-labelledby="compare-heading">
@@ -100,6 +115,27 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
           </button>
         ) : null}
       </div>
+      {matches.length > 0 ? (
+        <div className="piece-compare__shipping">
+          <label>
+            <input
+              type="checkbox"
+              checked={includeShipping}
+              onChange={(event) => setIncludeShipping(event.target.checked)}
+            />
+            Include quoted shipping
+          </label>
+          {currentQuote ? (
+            <span>
+              {currentQuote.cents !== undefined
+                ? "This listing · " +
+                  formatMinorMoney(currentQuote.cents, "USD", locale) +
+                  (currentQuote.destination ? " to " + currentQuote.destination : "")
+                : "This listing · " + currentQuote.note}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {identity?.sizeConflict ? (
         <p>Size labels differ on this listing. Check the seller’s measurements before comparing.</p>
       ) : null}
@@ -128,15 +164,20 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
         <>
           <p role="status">
             {savings
-              ? "Lowest matching price checked is " +
+              ? (includeShipping
+                  ? "Lowest comparable subtotal is "
+                  : "Lowest matching price checked is ") +
                 formatMoney({ amount: savings / 100, currency: "USD" }, locale) +
                 " less. "
               : ""}
             Likely matches based on the brand and model in each title. Check the edition, size and
-            condition. Prices exclude shipping and import fees.
+            condition.{" "}
+            {includeShipping
+              ? "USD subtotals include quoted shipping. Check the destination, taxes and import fees. Item-only prices follow complete quotes."
+              : "Prices exclude shipping and import fees."}
           </p>
           <ul>
-            {offers.map(({ item, size }) => {
+            {offers.map(({ item, size, quote }) => {
               const usd = usdPrice(item);
               const original = item.pricing?.original ?? item.price;
               return (
@@ -158,10 +199,34 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
                           .filter(Boolean)
                           .join(" · ")}
                       </small>
+                      {quote ? (
+                        <small>
+                          {quote.cost
+                            ? formatMoney(original, locale) +
+                              (quote.cost.amount === 0
+                                ? " · Free shipping"
+                                : " + " + formatMoney(quote.cost, locale) + " shipping") +
+                              (quote.destination ? " to " + quote.destination : "")
+                            : [
+                                quote.note,
+                                usd && original.currency !== "USD"
+                                  ? formatMoney(original, locale)
+                                  : undefined,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                        </small>
+                      ) : null}
                     </span>
                     <span className="piece-compare__amount">
-                      <strong>{formatMoney(usd ?? original, locale)}</strong>
-                      {original.currency !== "USD" ? (
+                      <strong>
+                        {quote?.cents !== undefined
+                          ? formatMinorMoney(quote.cents, "USD", locale)
+                          : formatMoney(usd ?? original, locale)}
+                      </strong>
+                      {quote ? (
+                        <small>{quote.cents !== undefined ? "USD subtotal" : "Item only"}</small>
+                      ) : original.currency !== "USD" ? (
                         <small>{usd ? formatMoney(original, locale) : "USD unavailable"}</small>
                       ) : (
                         <small>USD</small>

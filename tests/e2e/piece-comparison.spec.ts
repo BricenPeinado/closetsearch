@@ -14,6 +14,14 @@ test("brand search → model offers → same tagged size → another detail", as
   const panel = page.getByRole("region", { name: "Compare prices" });
   await expect(panel.locator("li")).toHaveCount(2);
   await expect(panel.locator("li").first()).toContainText("310");
+  const shipping = panel.getByRole("checkbox", { name: "Include quoted shipping" });
+  await shipping.check();
+  await expect(panel).toContainText("$432.00");
+  await expect(panel).toContainText("$87.00 less");
+  await expect(panel.locator("li").first()).toContainText("Free shipping");
+  await expect(panel.locator("li").last()).toContainText("$358.00");
+  await shipping.uncheck();
+  await expect(panel.locator("li").first()).toContainText("310");
   await panel.getByRole("button", { name: "Size EU 42 only" }).click();
   await expect(panel.locator("li")).toHaveCount(1);
   await expect(panel).toContainText("345");
@@ -62,6 +70,7 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
   differentSize.size = "42";
   differentSize.title = "Balenciaga Alaska Snow Boots Black US 42";
   const japan = fixture(1, "mercari-jp", "Mercari Japan");
+  japan.shipping = undefined;
   japan.size = "42 EU";
   japan.price = { amount: 45000, amountMinor: 45000, currency: "JPY", fractionDigits: 0 };
   japan.pricing = {
@@ -120,6 +129,12 @@ test("keeps selected size, deduplicates and sorts USD offers after a failed next
   await expect(offers.first()).toContainText("45,000");
   await expect(offers.last()).toContainText("Grailed");
   await expect(panel).toContainText("$120.00 less");
+  await panel.getByRole("checkbox", { name: "Include quoted shipping" }).check();
+  await expect(offers.first()).toContainText("Grailed");
+  await expect(offers.last()).toContainText("Item only");
+  await expect(offers.last()).toContainText("Shipping unconfirmed");
+  await expect(offers.last()).toContainText("45,000");
+  await expect(panel).not.toContainText("$120.00 less");
   await expect(panel.getByRole("button", { name: "Check more listings" })).toHaveCount(0);
   expect(externalRequests.filter((url) => url.includes("mock.closetsearch.dev"))).toEqual([]);
 });
