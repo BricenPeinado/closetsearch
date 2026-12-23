@@ -46,6 +46,10 @@ ports and run Chromium.
   live inventory. Confirm availability on the marketplace. A temporary
   failure or ten-second timeout offers a retry. A missing catalog entry
   shows an unavailable page. Neither case displays a cached card price.
+- Use **Jump to price comparison** below the title to skip the seller
+  details. **Back to listing** returns focus to the title. Both controls
+  preserve comparison settings and leave browser history unchanged.
+  The panel shows the active fixed-price ask in USD when available.
 - Comparisons request up to 48 candidates per page in a targeted search.
   Use Check more listings to include additional pages. A failed page can
   be retried without losing earlier offers or the selected size.

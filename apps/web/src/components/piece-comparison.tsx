@@ -16,6 +16,34 @@ import { formatMinorMoney, formatMoney } from "../product-formatting";
 import { quoteWithShipping } from "../offer-pricing";
 import { ListingPhoto } from "./listing-photo";
 
+// Move focus without a route change so Back still returns to the search.
+function jumpToHeading(id: string) {
+  const heading = document.getElementById(id);
+  if (!heading) return;
+  const target = heading.closest(".piece-compare") ?? heading;
+  const headerBottom = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+  heading.focus({ preventScroll: true });
+  window.scrollBy({
+    top: target.getBoundingClientRect().top - Math.max(0, headerBottom) - 16,
+    behavior: "instant",
+  });
+}
+
+export function ListingJump({ to }: { to: "listing-title" | "compare-heading" }) {
+  const compare = to === "compare-heading";
+  return (
+    <button
+      type="button"
+      className="listing-jump"
+      aria-controls={to}
+      onClick={() => jumpToHeading(to)}
+    >
+      {compare ? "Jump to price comparison" : "Back to listing"}
+      <span aria-hidden="true">{compare ? "↓" : "↑"}</span>
+    </button>
+  );
+}
+
 export function PieceComparison({ listing, locale }: { listing: Listing; locale: string }) {
   const identity = pieceIdentity(
     listing.brand.name,
@@ -102,7 +130,9 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
       <div className="piece-compare__header">
         <div>
           <p className="eyebrow">Other listings</p>
-          <h2 id="compare-heading">Compare prices</h2>
+          <h2 id="compare-heading" tabIndex={-1}>
+            Compare prices
+          </h2>
         </div>
         {identity?.taggedSize && matches.length > 0 ? (
           <button
@@ -133,6 +163,8 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
                   (currentQuote.destination ? " to " + currentQuote.destination : "")
                 : "This listing · " + currentQuote.note}
             </span>
+          ) : current !== undefined ? (
+            <span>This listing · {formatMinorMoney(current, "USD", locale)} before shipping</span>
           ) : null}
         </div>
       ) : null}
@@ -261,12 +293,15 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
           </button>
         </div>
       ) : null}
-      <Link
-        className="piece-compare__all"
-        to={"/search?" + new URLSearchParams({ q: query ?? listing.title })}
-      >
-        Search for this piece →
-      </Link>
+      <div className="piece-compare__links">
+        <Link
+          className="piece-compare__all"
+          to={"/search?" + new URLSearchParams({ q: query ?? listing.title })}
+        >
+          Search for this piece →
+        </Link>
+        <ListingJump to="listing-title" />
+      </div>
     </section>
   );
 }

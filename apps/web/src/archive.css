@@ -487,11 +487,35 @@ body {
 .piece-compare__more {
   margin-top: 1rem;
 }
-.piece-compare__all {
-  display: inline-block;
+.piece-compare__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
   margin-top: 1rem;
+}
+.listing-jump,
+.piece-compare__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
   text-decoration: underline;
   text-underline-offset: 0.28rem;
+}
+.listing-jump {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--oxblood);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.listing-jump span {
+  font-size: 1.2rem;
 }
 @media (max-width: 720px) {
   .primary-nav__scroll {

@@ -14,7 +14,7 @@ import {
   getPreferredTimeZone,
 } from "../product-formatting";
 import { PriceTrendPanel } from "./price-trend-panel";
-import { PieceComparison } from "./piece-comparison";
+import { ListingJump, PieceComparison } from "./piece-comparison";
 import { ResaleCalculator } from "./resale-calculator";
 import { MarketLinks } from "./market-links";
 import { ListingPhoto } from "./listing-photo";
@@ -215,7 +215,9 @@ function ListingDetail({
 
           <div className="listing-detail__title-group">
             <p className="eyebrow">{listing.brand.name || "Unknown brand"}</p>
-            <h1>{displayTitle}</h1>
+            <h1 id="listing-title" tabIndex={-1}>
+              {displayTitle}
+            </h1>
             {translatedTitle || titleIsJapanese ? (
               <div className="original-language-copy" lang={titleIsJapanese ? "ja" : undefined}>
                 <span>
@@ -234,6 +236,7 @@ function ListingDetail({
             ) : null}
           </div>
 
+          <ListingJump to="compare-heading" />
           {status === "stale" ? (
             <p className="translation-note">
               This offer may have changed. Verify the last recorded price and availability with the
