@@ -1,3 +1,4 @@
+import { getCurrencyFractionDigits } from "@closetsearch/shared";
 import type {
   AnalyticsDisclaimer,
   AnalyticsOverview,
@@ -10,18 +11,20 @@ import type { PostgresDataPlane } from "../db/postgres/data-plane.js";
 import {
   buildBrandMarketSummaries,
   buildCategoryMarketSummaries,
-  buildUnderMarketSignals,
   getMinimumComparableSampleSize,
 } from "./marketRangeService.js";
+import { findDeals } from "./dealService.js";
 
 interface SnapshotRow extends QueryResultRow {
   analytics_eligible: boolean;
   category: string | null;
+  color: string | null;
   condition: string | null;
   image_url: string | null;
   last_seen_at: Date | string;
   listing_type: string;
   market_status: string;
+  material: string | null;
   normalized_currency: string;
   normalized_price_minor: string | number | bigint;
   observation_id: string;
@@ -60,17 +63,6 @@ function asIsoString(value: Date | string) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-const zeroFractionCurrencies = new Set(["CLP", "JPY", "KRW", "VND"]);
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "OMR", "TND"]);
-
-function currencyFractionDigits(currency: string) {
-  if (zeroFractionCurrencies.has(currency)) {
-    return 0;
-  }
-
-  return threeFractionCurrencies.has(currency) ? 3 : 2;
-}
-
 function moneyMajorUnits(value: string | number | bigint, currency: string) {
   const minor = Number(value);
 
@@ -78,7 +70,7 @@ function moneyMajorUnits(value: string | number | bigint, currency: string) {
     return undefined;
   }
 
-  return minor / 10 ** currencyFractionDigits(currency);
+  return minor / 10 ** getCurrencyFractionDigits(currency);
 }
 
 function listingType(value: string): ListingType {
@@ -117,6 +109,8 @@ function mapSnapshot(row: SnapshotRow): PriceSnapshot | undefined {
   return {
     brand: row.provider_brand ?? "Unknown brand",
     category: row.category ?? undefined,
+    color: row.color ?? undefined,
+    material: row.material ?? undefined,
     condition: condition(row.condition),
     id: row.observation_id,
     imageUrl: row.image_url ?? undefined,
@@ -223,6 +217,8 @@ export class PostgresObservedAnalyticsService {
          l.source_listing_id,
          l.provider_brand,
          l.category,
+         l.color,
+         l.material,
          l.condition,
          l.size,
          l.listing_type,
@@ -268,11 +264,14 @@ export class PostgresObservedAnalyticsService {
          AND po.market_status IN ('active', 'sold')
          AND state.market_status = po.market_status
          AND (
-           (po.market_status = 'active' AND state.availability = 'available')
+           (po.market_status = 'active' AND state.availability = 'available'
+            AND (state.stale_after IS NULL OR state.stale_after > $1))
            OR
-           (po.market_status = 'sold' AND state.availability = 'sold')
+           (po.market_status = 'sold' AND state.availability = 'sold'
+            AND po.sold_price_minor IS NOT NULL AND po.sold_currency IS NOT NULL)
          )
        ORDER BY po.observation_version DESC`,
+      [new Date()],
     );
 
     return result.rows
@@ -332,7 +331,7 @@ export class PostgresObservedAnalyticsService {
       observedListingCount: snapshots.length,
       soldComparableCount: sold.length,
       sourceCoverage: unique(snapshots.map((snapshot) => snapshot.source)),
-      underMarketSignalCount: buildUnderMarketSignals(active).length,
+      underMarketSignalCount: findDeals(snapshots).length,
     };
   }
 
@@ -388,14 +387,18 @@ export class PostgresObservedAnalyticsService {
 
   async getUnderpricedSignals() {
     const snapshots = await this.listLatestSnapshots();
-    const active = snapshots.filter((snapshot) => snapshot.marketStatus === "active");
+    const signals = findDeals(snapshots).slice(0, 12);
 
     return {
-      basis: "observed_asking" as const,
+      basis: signals.some((s) => s.basis === "confirmed_sold")
+        ? signals.some((s) => s.basis === "observed_asking")
+          ? "mixed"
+          : "confirmed_sold"
+        : "observed_asking",
       disclaimer:
-        "Signals compare observed asking prices only and do not imply guaranteed resale value or profit.",
-      signals: buildUnderMarketSignals(active).slice(0, 12),
-      sourceCoverage: unique(active.map((snapshot) => snapshot.source)),
+        "Each comparison uses confirmed sales or separately labeled asks. These differences do not imply guaranteed resale value or profit.",
+      signals,
+      sourceCoverage: unique(snapshots.map((snapshot) => snapshot.source)),
     };
   }
 }

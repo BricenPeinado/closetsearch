@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSearchPath,
   clearRecentSearches,
+  createSavedFilterPreset,
   createSearchParams,
   describeSearch,
   hasActiveSearchValues,
@@ -29,6 +30,33 @@ function createMemoryStorage(seed: Record<string, string> = {}) {
 }
 
 describe("search utils", () => {
+  it("saves reusable filters without keywords, pagination or unrelated URL data", () => {
+    const values = parseSearchFormValues(
+      new URLSearchParams(
+        "q=boots&brands=Balenciaga&categories=shoes&sizes=42&conditions=good&currency=USD" +
+          "&marketScope=active&source=mock&listingType=buy_now&minPrice=12.5&maxPrice=480" +
+          "&sort=price_asc&page=4&cursor=private&tracking=discard",
+      ),
+    );
+    const preset = createSavedFilterPreset(values);
+    expect(preset?.label).toBe("Balenciaga preset");
+    expect(preset?.description).toContain("USD 12.5 to 480");
+    const params = new URLSearchParams(preset?.params);
+    expect(parseSearchFormValues(params)).toEqual({ ...values, query: "" });
+    expect([...params.keys()]).toHaveLength(11);
+    expect(createSavedFilterPreset({ ...values, query: "coats" })).toEqual(preset);
+  });
+
+  it("skips keyword-only presets and describes currency-only filters", () => {
+    const keywords = parseSearchFormValues(new URLSearchParams("q=boots"));
+    expect(createSavedFilterPreset(keywords)).toBeNull();
+    expect(createSavedFilterPreset({ ...keywords, currency: "USD" })).toEqual({
+      label: "Filter preset",
+      description: "USD",
+      params: "currency=USD",
+    });
+  });
+
   it("parses and rebuilds search params used by the search page", () => {
     const values = parseSearchFormValues(
       new URLSearchParams(

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getCurrencyFractionDigits } from "@closetsearch/shared";
 import type {
   Like,
   NotificationPreferences,
@@ -163,27 +164,12 @@ const notificationSelect = `
   FROM notification_preferences
 `;
 
-const zeroFractionCurrencies = new Set(["CLP", "JPY", "KRW", "VND"]);
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "OMR", "TND"]);
-
-function currencyFractionDigits(currency: string) {
-  if (zeroFractionCurrencies.has(currency)) {
-    return 0;
-  }
-
-  if (threeFractionCurrencies.has(currency)) {
-    return 3;
-  }
-
-  return 2;
-}
-
 function toMinorUnits(value: number | undefined, currency: string, label: string) {
   if (value === undefined) {
     return undefined;
   }
 
-  const amountMinor = Math.round(value * 10 ** currencyFractionDigits(currency));
+  const amountMinor = Math.round(value * 10 ** getCurrencyFractionDigits(currency));
 
   if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(amountMinor)) {
     throw new RequestStoreError(
@@ -200,7 +186,7 @@ function fromMinorUnits(value: bigint | number | string | null, currency: string
     return undefined;
   }
 
-  return Number(BigInt(value)) / 10 ** currencyFractionDigits(currency);
+  return Number(BigInt(value)) / 10 ** getCurrencyFractionDigits(currency);
 }
 
 function mapLike(row: LikeRow): Like {

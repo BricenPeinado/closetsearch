@@ -173,8 +173,13 @@ export function normalizeDepopProduct(
     listingType: "buy_now",
     fetchedAt,
     analyticsEligibility: {
-      eligible: Boolean(confirmedMarketStatus),
-      exclusionReasons: confirmedMarketStatus ? undefined : ["unconfirmed_marketplace_status"],
+      eligible: confirmedMarketStatus === "active",
+      exclusionReasons:
+        confirmedMarketStatus === "sold"
+          ? ["unconfirmed_sold_price"]
+          : confirmedMarketStatus
+            ? undefined
+            : ["unconfirmed_marketplace_status"],
     },
     attribution: {
       destinationUrl: sourceUrl,
@@ -192,7 +197,6 @@ export function normalizeDepopProduct(
       listedAt,
       observedAt: fetchedAt,
       relistedFromProviderListingId: text(raw.relistedFromId) || undefined,
-      soldAt: status === "sold" ? sourceUpdatedAt : undefined,
       sourceUpdatedAt,
       status,
     },
@@ -223,8 +227,8 @@ export function normalizeDepopProduct(
       ? {
           status: confirmedMarketStatus,
           askingPrice: confirmedMarketStatus === "active" ? price : undefined,
-          soldPrice: confirmedMarketStatus === "sold" ? price : undefined,
-          isExcludedFromAnalytics: false,
+          // The reviewed payload supplies the listing amount, not a transaction amount.
+          isExcludedFromAnalytics: confirmedMarketStatus === "sold",
         }
       : undefined,
     marketplaceLimitations: {

@@ -8,6 +8,7 @@ const requiredFiles = [
   ".env.compose.example",
   "Dockerfile.api",
   "Dockerfile.web",
+  "Dockerfile.postgres",
   "Dockerfile.worker",
   "docker-compose.yml",
   "deploy/nginx.conf",
@@ -197,6 +198,11 @@ async function main() {
     );
   }
 
+  assertContains(
+    files["Dockerfile.postgres"],
+    ["FROM postgres:17-alpine", "apk upgrade --no-cache", "su-exec postgres id -un"],
+    "Dockerfile.postgres",
+  );
   const composeEnvironment = files[".env.compose.example"];
   assertContains(
     composeEnvironment,

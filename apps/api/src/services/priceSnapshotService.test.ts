@@ -1,5 +1,5 @@
 import type { Listing } from "@closetsearch/shared";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanupIsolatedDatabase, useIsolatedDatabase } from "../db/test-helpers.js";
 import {
   getLatestObservedPriceSnapshots,
@@ -69,6 +69,52 @@ describe("priceSnapshotService", () => {
 
   afterEach(() => {
     cleanupIsolatedDatabase(databasePath);
+  });
+
+  it("keeps cent-level price changes distinct and never treats an unconfirmed ask as a sale", () => {
+    const listing = createListing({ id: "grailed:prices", priceAmount: 150.99 });
+    recordObservedListings([listing]);
+    recordObservedListings([{ ...listing, price: { currency: "USD", amount: 150.49 } }]);
+    recordObservedListings([{ ...listing, market: { status: "sold" } }]);
+    const amounts = getObservedPriceSnapshots()
+      .map((s) => s.normalizedPriceAmount)
+      .sort();
+    expect(amounts).toEqual([150.49, 150.99]);
+  });
+
+  it("keeps expired prices in local history without reviving a previous active ask", () => {
+    const listing = createListing({ id: "grailed:expires" });
+    recordObservedListings([listing]);
+    const observedAt = new Date().toISOString();
+    const expiring = {
+      ...listing,
+      market: { status: "active" as const },
+      price: { currency: "USD", amount: 160 },
+      freshness: {
+        observedAt,
+        status: "fresh" as const,
+        staleAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    };
+    recordObservedListings([expiring], observedAt);
+    expect(getLatestObservedPriceSnapshots()).toHaveLength(1);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(getLatestObservedPriceSnapshots()).toEqual([]);
+      expect(getObservedPriceSnapshots()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retains color and material when a same-price update corrects an attribute", () => {
+    const listing = createListing({ id: "grailed:variant" });
+    recordObservedListings([{ ...listing, color: "Black", material: "Wool" }]);
+    recordObservedListings([{ ...listing, color: "Grey", material: "Cotton" }]);
+    const snapshots = getLatestObservedPriceSnapshots();
+    expect(snapshots).toMatchObject([{ color: "Grey", material: "Cotton" }]);
+    expect(getObservedPriceSnapshots()).toHaveLength(1);
   });
 
   it("records new listing observations", () => {

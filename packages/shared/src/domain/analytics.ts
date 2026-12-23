@@ -14,6 +14,8 @@ export interface PriceSnapshot {
   priceCurrency: string;
   normalizedPriceAmount: number;
   normalizedPriceCurrency: string;
+  color?: string;
+  material?: string;
   condition?: ListingCondition;
   size?: string;
   listingType: ListingType;
@@ -72,12 +74,22 @@ export interface ListingPriceComparison {
 }
 
 export interface UnderpricedListingSignal {
+  basis?: "confirmed_sold" | "observed_asking";
   brand?: string;
   category?: string;
   comparableCount: number;
   comparisonScope: string;
   currentCurrency: string;
   currentPrice: number;
+  /** Range endpoints and middle observations, ordered by price in observedCurrency. */
+  evidence?: Array<{
+    listingId: string;
+    listingTitle: string;
+    source: string;
+    price: number;
+    observedAt: string;
+    position: "low" | "middle" | "high";
+  }>;
   id: string;
   imageUrl?: string;
   label: string;

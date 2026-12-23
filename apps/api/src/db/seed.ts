@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { Listing } from "@closetsearch/shared";
 import { hashPassword } from "../auth/password-service.js";
 import { logInfo } from "../logger.js";
-import { recordObservedListings } from "../services/priceSnapshotService.js";
+import { persistPriceSnapshot } from "./repositories/price-snapshots.js";
 import { closeDatabaseConnection, getDatabase, getDatabasePath } from "./database.js";
 
 const seedCreatedAt = "2026-07-02T12:00:00.000Z";
@@ -326,7 +326,9 @@ export function seedDatabase() {
     )
     .run(seedUserId, 0, 0, 0, 1, "daily", "22:00", "08:00", seedCreatedAt, seedCreatedAt);
 
-  recordObservedListings(seedObservedListings);
+  // Explicit development seed only. Live ingestion rejects mock rows.
+  for (const listing of seedObservedListings)
+    persistPriceSnapshot({ listing, observedAt: listing.fetchedAt });
 }
 
 async function runSeedCli() {

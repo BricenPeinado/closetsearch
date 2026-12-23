@@ -38,14 +38,20 @@ import {
   Routes,
   useLocation,
   useNavigate,
+  useNavigationType,
   useParams,
   useSearchParams,
 } from "react-router-dom";
 import { fetchJson, sendJson } from "./api-client";
-import { mergeUniqueListings } from "./listing-pagination";
+import { appendListingPage } from "./listing-pagination";
+import { rememberResults, previousResults } from "./search-history-cache";
 import { ListingCard, type ListingCardEngagementContext } from "./components/listing-card";
 import { ListingDetailRoutePage } from "./components/listing-detail-page";
 import { InfiniteScrollSentinel } from "./components/infinite-scroll-sentinel";
+import { VisualSearch } from "./components/visual-search";
+import { PriceEvidence } from "./components/price-evidence";
+import { ResaleCalculator } from "./components/resale-calculator";
+import { MarketLinks } from "./components/market-links";
 import { ScrollPositionRestoration } from "./components/scroll-position-restoration";
 import { AccountSecurityPanel } from "./components/account-security";
 import {
@@ -71,6 +77,7 @@ import {
   clearRecentSearches,
   createRecentSearchEntry,
   createDefaultSearchFormValues,
+  createSavedFilterPreset,
   createSearchParams,
   describeSearch,
   hasActiveSearchValues,
@@ -100,13 +107,6 @@ const primaryNavigationItems = [
 ] as const;
 const bottomNavigationItems = primaryNavigationItems.filter((item) => item.path !== "/suggested");
 const betaFeedbackUrl = "https://github.com/BricenPeinado/closetsearch/issues/new/choose";
-const marketplaceTickerItems = [
-  { label: "eBay", region: "Global" },
-  { label: "Grailed", region: "US / EU" },
-  { label: "Depop", region: "Global" },
-  { label: "Yahoo Auctions", region: "Japan" },
-  { label: "Mercari", region: "Japan" },
-] as const;
 
 const homeFeedPageSize = 12;
 const searchResultsPageSize = 24;
@@ -155,6 +155,7 @@ interface FeedRequestState {
   isPersonalized: boolean;
   listings: Listing[];
   loadMoreErrorMessage?: string;
+  manualLoad?: boolean;
   pagination?: PaginationInfo;
   personalizationSummary?: PersonalizationSummary;
   providers?: SearchProviderSummary[];
@@ -200,10 +201,11 @@ function useMarketplaceOptions() {
 }
 
 interface SearchRequestState {
+  resultsKey?: string;
   errorMessage?: string;
   isLoadingMore: boolean;
   loadMoreErrorMessage?: string;
-  response?: SearchResponse;
+  response?: SearchResponse & { manualLoad?: boolean };
   status: "idle" | "loading" | "success" | "error";
 }
 
@@ -635,26 +637,8 @@ function buildSavedSearchLabel(values: SearchFormValues) {
   return values.query.trim() || "Saved search";
 }
 
-function buildSavedFilterLabel(values: SearchFormValues) {
-  const query = values.query.trim();
-
-  if (query.length > 0) {
-    return `${query} preset`;
-  }
-
-  if (values.source.trim().length > 0) {
-    return `${values.source.trim()} preset`;
-  }
-
-  if (values.listingType === "auction") {
-    return "Auction preset";
-  }
-
-  if (values.listingType === "buy_now") {
-    return "Fixed price preset";
-  }
-
-  return "Saved filter";
+function hasSavedKeywords(search: SavedSearch) {
+  return Boolean(new URLSearchParams(search.params).get("q")?.trim());
 }
 
 function createSavedFilterValues(savedFilter: SavedFilter): SearchFormValues {
@@ -832,6 +816,8 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
   const userId = session?.userId;
   const [likes, setLikes] = useState<Like[]>([]);
   const [likedListings, setLikedListings] = useState<LikedListing[]>([]);
+  const [likesStatus, setLikesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!userId) {
@@ -842,10 +828,13 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
 
     const controller = new AbortController();
 
-    void fetchJson<LikesResponse>("/me/likes", controller.signal)
+    setLikesStatus("loading");
+    void fetchJson<LikesResponse>("/me/likes", controller.signal, "no-store")
       .then((response) => {
+        if (controller.signal.aborted) return;
         setLikes(response.likes);
         setLikedListings(response.likedListings);
+        setLikesStatus("ready");
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -854,18 +843,19 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
           }
           setLikes([]);
           setLikedListings([]);
+          setLikesStatus("error");
         }
       });
 
     return () => {
       controller.abort();
     };
-  }, [onAuthFailure, userId]);
+  }, [attempt, onAuthFailure, userId]);
 
   async function toggleLike(
     listing: Listing,
     nextLiked: boolean,
-    surface: ListingCardEngagementContext["surface"] | "unknown" = "unknown",
+    surface: ListingCardEngagementContext["surface"] | "listing_detail" | "unknown" = "unknown",
   ) {
     if (!userId) {
       return;
@@ -1005,8 +995,72 @@ function useLikes(session: AuthResponse | null, onAuthFailure: () => void) {
     likes,
     likedListingIds: new Set(likes.map((like) => like.listingId)),
     likedListings,
+    likesStatus,
+    retryLikes: () => setAttempt((value) => value + 1),
     toggleLike,
   };
+}
+
+function PieceSave({
+  listing,
+  onAuthFailure,
+  session,
+}: {
+  listing: Listing;
+  onAuthFailure: () => void;
+  session: AuthResponse | null;
+}) {
+  const { likedListingIds, likesStatus, retryLikes, toggleLike } = useLikes(session, onAuthFailure);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const saved = likedListingIds.has(listing.id);
+
+  async function changeSaved() {
+    setPending(true);
+    setError(false);
+    try {
+      await toggleLike(listing, !saved, "listing_detail");
+    } catch {
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!session) {
+    return (
+      <Link className="secondary-button link-button" state={{ saveId: listing.id }} to="/login">
+        Log in to save this piece
+      </Link>
+    );
+  }
+  if (likesStatus === "error") {
+    return (
+      <div className="inline-actions">
+        <span role="alert">Couldn’t load your saved pieces.</span>
+        <button type="button" className="secondary-button" onClick={retryLikes}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (likesStatus === "loading") return <span role="status">Checking saved pieces…</span>;
+
+  return (
+    <div className="inline-actions">
+      <button
+        aria-pressed={saved}
+        className="secondary-button"
+        disabled={pending}
+        onClick={changeSaved}
+        type="button"
+      >
+        {pending ? "Updating…" : saved ? "Remove from likes" : "Save to likes"}
+      </button>
+      {saved && !pending ? <Link to="/profile">View liked items in Profile</Link> : null}
+      {error ? <span role="alert">Couldn’t update your likes. Please try again.</span> : null}
+    </div>
+  );
 }
 
 function ListingGrid({
@@ -1079,11 +1133,11 @@ function GlobalSearchBar() {
           id="global-search-input"
           name="q"
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search the global rack"
+          placeholder="Search designer, piece or collection"
           value={query}
         />
         <button className="global-search__button" type="submit">
-          Scan
+          Search
         </button>
       </div>
     </form>
@@ -1107,6 +1161,67 @@ function LoadingListings({ count = 8 }: { count?: number }) {
   );
 }
 
+function ListingPageControls({
+  feed = false,
+  hasMore,
+  loading,
+  error,
+  manual,
+  onLoadMore,
+}: {
+  feed?: boolean;
+  hasMore: boolean;
+  loading: boolean;
+  error?: string;
+  manual: boolean;
+  onLoadMore: () => void;
+}) {
+  if (error) {
+    return (
+      <StateCard
+        action={
+          <button className="secondary-button" onClick={onLoadMore} type="button">
+            Retry load more
+          </button>
+        }
+        body={error}
+        title={feed ? "Could not load more listings" : "Could not load more results"}
+      />
+    );
+  }
+  return (
+    <>
+      <InfiniteScrollSentinel
+        hasMore={hasMore && !manual}
+        isLoading={loading}
+        label={feed ? "more feed listings" : "more search results"}
+        onLoadMore={onLoadMore}
+      />
+      {manual && hasMore && !loading ? (
+        <p className="page-description" role="status">
+          No new listings on this page.
+        </p>
+      ) : null}
+      <div className="feed-results__footer">
+        {hasMore ? (
+          <button
+            className="load-more-button"
+            disabled={loading}
+            onClick={onLoadMore}
+            type="button"
+          >
+            {loading ? "Loading more..." : "Load more"}
+          </button>
+        ) : (
+          <p className="page-description">
+            {feed ? "You are caught up for now." : "End of results for this search."}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
 function HomePage({
   onAuthFailure,
   session,
@@ -1121,6 +1236,7 @@ function HomePage({
     loadDismissedRecommendationIds,
   );
   const needsPreferenceReminder = Boolean(session) && !hasCompletedOnboarding(session);
+  const feedPage = useRef<AbortController | null>(null);
   const [state, setState] = useState<FeedRequestState>({
     isLoadingMore: false,
     isPersonalized: false,
@@ -1189,6 +1305,8 @@ function HomePage({
 
     return () => {
       controller.abort();
+      feedPage.current?.abort();
+      feedPage.current = null;
     };
   }, [reloadCount, session?.userId]);
 
@@ -1199,9 +1317,11 @@ function HomePage({
   }
 
   function handleLoadMore() {
-    if (!state.pagination?.hasMore || state.isLoadingMore) {
+    if (!state.pagination?.hasMore || state.isLoadingMore || feedPage.current) {
       return;
     }
+    const controller = new AbortController();
+    feedPage.current = controller;
 
     const feedParams = new URLSearchParams({
       pageSize: String(homeFeedPageSize),
@@ -1219,13 +1339,15 @@ function HomePage({
       loadMoreErrorMessage: undefined,
     }));
 
-    void fetchJson<FeedResponse>("/feed?" + feedParams.toString())
+    void fetchJson<FeedResponse>("/feed?" + feedParams.toString(), controller.signal)
       .then((response) => {
+        if (controller.signal.aborted) return;
+        feedPage.current = null;
         setState((currentState) => ({
           ...currentState,
           isLoadingMore: false,
           isPersonalized: response.isPersonalized,
-          listings: mergeUniqueListings(currentState.listings, response.listings),
+          ...appendListingPage(currentState.listings, response.listings),
           loadMoreErrorMessage: undefined,
           pagination: response.pagination,
           personalizationSummary:
@@ -1236,6 +1358,8 @@ function HomePage({
         }));
       })
       .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        feedPage.current = null;
         setState((currentState) => ({
           ...currentState,
           isLoadingMore: false,
@@ -1296,33 +1420,20 @@ function HomePage({
   return (
     <section className="page-shell page-shell--home">
       <header className="market-header market-header--editorial">
-        <div className="market-header__index">
-          <span>CS / 01</span>
-          <span>Cross-market edit</span>
-        </div>
         <div className="market-header__hero-copy">
-          <p className="eyebrow">One search. Five resale markets.</p>
+          <p className="eyebrow">Archive &amp; designer resale</p>
           <h1>Find your next piece</h1>
           <p className="page-description">
-            {presentation.introCopy} Compare the rack, catch the signal, and move before it
-            disappears.
+            Search across marketplaces and compare prices on the same design.
           </p>
           <nav aria-label="Popular searches" className="home-quicklinks">
-            <Link to="/search?q=archive+outerwear">Archive outerwear</Link>
-            <Link to="/search?q=designer+denim">Designer denim</Link>
-            <Link to="/search?q=Japanese+workwear">Japanese workwear</Link>
+            <Link to="/search?q=Balenciaga">Balenciaga</Link>
+            <Link to="/search?q=Helmut+Lang">Helmut Lang</Link>
+            <Link to="/search?q=Issey+Miyake">Issey Miyake</Link>
+            <Link to="/search?q=Undercover">Undercover</Link>
+            <Link to="/brands">All designers ↗</Link>
           </nav>
         </div>
-        <aside aria-label="Current feed signal" className="market-header__signal-panel">
-          <span className="market-header__signal-label">
-            <i aria-hidden="true" /> Market signal
-          </span>
-          <strong>{listingCount > 0 ? listingCount : "—"}</strong>
-          <p>pieces in the current drop</p>
-          <Link to="/search">
-            Open the full rack <span aria-hidden="true">↗</span>
-          </Link>
-        </aside>
         <div className="market-header__feed-rail">
           <span>Feed mode</span>
           <div className="chip-row chip-row--tabs">
@@ -1338,6 +1449,12 @@ function HomePage({
         </div>
       </header>
 
+      {state.providers?.some((p) => p.dataOrigin === "mock" || p.providerId === "mock") ? (
+        <p className="preview-notice">
+          Preview inventory · Sample listings and prices. Search a designer to open real marketplace
+          results directly.
+        </p>
+      ) : null}
       {needsPreferenceReminder ? (
         <section className="inline-banner">
           <p>Choose brands and categories to shape your feed.</p>
@@ -1376,7 +1493,7 @@ function HomePage({
         />
       ) : null}
 
-      {state.status === "success" && state.listings.length === 0 ? (
+      {state.status === "success" && state.listings.length === 0 && !state.pagination?.hasMore ? (
         <StateCard
           body={
             session
@@ -1391,58 +1508,39 @@ function HomePage({
         />
       ) : null}
 
-      {state.status === "success" && state.listings.length > 0 ? (
+      {state.status === "success" && (state.listings.length > 0 || state.pagination?.hasMore) ? (
         <>
           {visibleListings.length > 0 ? (
-            <ListingGrid
-              engagement={{
-                recommendationRequestId: state.engagementRequestId,
-                surface: "home_feed",
-                viewContextId: "home_feed",
-              }}
-              likedListingIds={likedListingIds}
-              listings={visibleListings}
-              onDismissRecommendation={handleDismissRecommendation}
-              onToggleLike={handleToggleLike}
-              recommendationReasons={recommendationReasons}
-            />
-          ) : (
+            <VisualSearch listings={visibleListings}>
+              {(ranked) => (
+                <ListingGrid
+                  engagement={{
+                    recommendationRequestId: state.engagementRequestId,
+                    surface: "home_feed",
+                    viewContextId: "home_feed",
+                  }}
+                  likedListingIds={likedListingIds}
+                  listings={ranked}
+                  onDismissRecommendation={handleDismissRecommendation}
+                  onToggleLike={handleToggleLike}
+                  recommendationReasons={recommendationReasons}
+                />
+              )}
+            </VisualSearch>
+          ) : state.listings.length > 0 ? (
             <StateCard
               body="You dismissed every suggestion on this page. Load more to explore a broader mix."
               title="Suggestions cleared"
             />
-          )}
-          {state.loadMoreErrorMessage ? (
-            <StateCard
-              action={
-                <button className="secondary-button" onClick={handleLoadMore} type="button">
-                  Retry load more
-                </button>
-              }
-              body={state.loadMoreErrorMessage}
-              title="Could not load more listings"
-            />
           ) : null}
-          <InfiniteScrollSentinel
+          <ListingPageControls
+            feed
             hasMore={Boolean(state.pagination?.hasMore)}
-            isLoading={state.isLoadingMore}
-            label="more feed listings"
+            loading={state.isLoadingMore}
+            error={state.loadMoreErrorMessage}
+            manual={state.manualLoad === true || state.listings.length === 0}
             onLoadMore={handleLoadMore}
           />
-          <div className="feed-results__footer">
-            {state.pagination?.hasMore ? (
-              <button
-                className="load-more-button"
-                disabled={state.isLoadingMore}
-                onClick={handleLoadMore}
-                type="button"
-              >
-                {state.isLoadingMore ? "Loading more..." : "Load more"}
-              </button>
-            ) : (
-              <p className="page-description">You are caught up for now.</p>
-            )}
-          </div>
         </>
       ) : null}
     </section>
@@ -1639,7 +1737,7 @@ function SearchPage({ children }: { children?: ReactNode }) {
   return (
     <PageTemplate
       title="Search"
-      description="Cut across five resale markets, then tune the rack to your exact signal."
+      description="Search by designer or piece. Refine the results by size, price and marketplace."
     >
       {children}
     </PageTemplate>
@@ -1660,8 +1758,8 @@ function RecentSearchesPage({ children }: { children?: ReactNode }) {
 function AnalyticsPage({ children }: { children?: ReactNode }) {
   return (
     <PageTemplate
-      title="Premium Analytics"
-      description="Observed-data pricing context only. No predictions, profit claims, or guaranteed underpriced calls."
+      title="Market research"
+      description="Find listings priced below comparable pieces. Review condition, fees and delivery costs before buying."
     >
       {children}
     </PageTemplate>
@@ -2070,6 +2168,7 @@ function SearchResults({
   onRetry,
   onToggleLike,
   query,
+  resultsKey,
   state,
   summary,
   viewContextId,
@@ -2081,6 +2180,7 @@ function SearchResults({
   onRetry: () => void;
   onToggleLike: (listing: Listing, nextLiked: boolean) => Promise<void>;
   query: string;
+  resultsKey: string;
   state: SearchRequestState;
   summary: string;
   viewContextId: string;
@@ -2128,13 +2228,17 @@ function SearchResults({
       </div>
     ) : null;
 
-  if (!response || response.listings.length === 0) {
+  if (!response || (response.listings.length === 0 && !response.pagination.hasMore)) {
     return (
       <section className="search-results">
         {activeFilterControls}
         <StateCard
           body={getSearchEmptyStateMessage(query, response?.providers)}
           title="No results found"
+        />
+        <MarketLinks
+          query={query}
+          preview={response?.providers?.some((p) => p.providerId === "mock")}
         />
       </section>
     );
@@ -2169,56 +2273,45 @@ function SearchResults({
         </section>
       ) : null}
 
-      <ListingGrid
-        engagement={{
-          surface: "search_results",
-          viewContextId,
-        }}
-        likedListingIds={likedListingIds}
-        listings={response.listings}
-        onToggleLike={onToggleLike}
-      />
-
-      {state.loadMoreErrorMessage ? (
-        <StateCard
-          action={
-            <button className="secondary-button" onClick={onLoadMore} type="button">
-              Retry load more
-            </button>
-          }
-          body={state.loadMoreErrorMessage}
-          title="Could not load more results"
+      {response.providers.some((p) => p.status === "failure" || p.providerId === "mock") ? (
+        <MarketLinks
+          query={query}
+          preview={response.providers.every((p) => p.providerId === "mock")}
         />
       ) : null}
+      {response.listings.length > 0 ? (
+        <VisualSearch key={resultsKey} resultsKey={resultsKey} listings={response.listings}>
+          {(ranked) => (
+            <ListingGrid
+              engagement={{
+                surface: "search_results",
+                viewContextId,
+              }}
+              likedListingIds={likedListingIds}
+              listings={ranked}
+              onToggleLike={onToggleLike}
+            />
+          )}
+        </VisualSearch>
+      ) : null}
 
-      <InfiniteScrollSentinel
+      <ListingPageControls
         hasMore={response.pagination.hasMore}
-        isLoading={state.isLoadingMore}
-        label="more search results"
+        loading={state.isLoadingMore}
+        error={state.loadMoreErrorMessage}
+        manual={response.manualLoad === true || response.listings.length === 0}
         onLoadMore={onLoadMore}
       />
-      <div className="feed-results__footer">
-        {response.pagination.hasMore ? (
-          <button
-            className="load-more-button"
-            disabled={state.isLoadingMore}
-            onClick={onLoadMore}
-            type="button"
-          >
-            {state.isLoadingMore ? "Loading more..." : "Load more"}
-          </button>
-        ) : (
-          <p className="page-description">End of results for this search.</p>
-        )}
-      </div>
     </section>
   );
 }
 
 function SearchRoutePage({
+  allowGuestHistory,
   onAuthFailure,
   session,
 }: {
+  allowGuestHistory: boolean;
   onAuthFailure: () => void;
   session: AuthResponse | null;
 }) {
@@ -2226,14 +2319,20 @@ function SearchRoutePage({
   const { likedListingIds, toggleLike } = useLikes(session, onAuthFailure);
   const [searchParams] = useSearchParams();
   const searchKey = searchParams.toString();
+  const routeKey = useLocation().key;
+  const fromHistory = useNavigationType() === "POP";
+  const resultsKey = JSON.stringify([routeKey, session?.userId, searchKey]);
   const values = parseSearchFormValues(searchParams);
   const hasActiveSearch = hasActiveSearchValues(values);
+  const preset = createSavedFilterPreset(values);
   const query = values.query;
   const [reloadCount, setReloadCount] = useState(0);
   const marketplaceOptions = useMarketplaceOptions();
   const [saveFeedback, setSaveFeedback] = useState<string | undefined>();
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | undefined>();
   const [savingAction, setSavingAction] = useState<"search" | "filters" | "watchlist" | null>(null);
+  const pendingPage = useRef<AbortController | null>(null);
+  const recordedSearch = useRef<string | null>(null);
   const [state, setState] = useState<SearchRequestState>({
     isLoadingMore: false,
     status: hasActiveSearch ? "loading" : "idle",
@@ -2251,6 +2350,16 @@ function SearchRoutePage({
     }
 
     const controller = new AbortController();
+    const cleanup = () => {
+      controller.abort();
+      pendingPage.current?.abort();
+      pendingPage.current = null;
+    };
+    const cached = fromHistory && reloadCount === 0 ? previousResults(resultsKey) : undefined;
+    if (cached) {
+      setState({ isLoadingMore: false, response: cached, resultsKey, status: "success" });
+      return cleanup;
+    }
     const requestParams = createSearchParams(values);
     requestParams.set("pageSize", String(searchResultsPageSize));
 
@@ -2258,9 +2367,12 @@ function SearchRoutePage({
 
     void fetchJson<SearchResponse>("/search?" + requestParams.toString(), controller.signal)
       .then((response) => {
+        if (controller.signal.aborted) return;
+        rememberResults(resultsKey, response);
         setState({
           isLoadingMore: false,
           response,
+          resultsKey,
           status: "success",
         });
       })
@@ -2276,13 +2388,14 @@ function SearchRoutePage({
         });
       });
 
-    return () => {
-      controller.abort();
-    };
-  }, [hasActiveSearch, reloadCount, searchKey]);
+    return cleanup;
+  }, [hasActiveSearch, reloadCount, resultsKey, fromHistory]);
 
   useEffect(() => {
     if (
+      (!session?.userId && !allowGuestHistory) ||
+      state.resultsKey !== resultsKey ||
+      recordedSearch.current === resultsKey ||
       state.status !== "success" ||
       state.isLoadingMore ||
       query.length === 0 ||
@@ -2297,6 +2410,7 @@ function SearchRoutePage({
       return;
     }
 
+    recordedSearch.current = resultsKey;
     if (!session?.userId) {
       saveRecentSearch(values);
       return;
@@ -2309,18 +2423,17 @@ function SearchRoutePage({
     }).catch((error: unknown) => {
       if (isAuthRequiredError(error)) {
         onAuthFailure();
-        saveRecentSearch(values);
       }
-
-      return undefined;
     });
   }, [
+    allowGuestHistory,
     onAuthFailure,
     query,
-    searchKey,
+    resultsKey,
     session?.userId,
     state.isLoadingMore,
     state.response?.pagination.page,
+    state.resultsKey,
     state.status,
   ]);
 
@@ -2354,9 +2467,11 @@ function SearchRoutePage({
   }
 
   function handleLoadMore() {
-    if (!state.response?.pagination.hasMore || state.isLoadingMore) {
+    if (!state.response?.pagination.hasMore || state.isLoadingMore || pendingPage.current) {
       return;
     }
+    const controller = new AbortController();
+    pendingPage.current = controller;
 
     const requestParams = createSearchParams(values);
     requestParams.set("pageSize", String(searchResultsPageSize));
@@ -2373,21 +2488,26 @@ function SearchRoutePage({
       loadMoreErrorMessage: undefined,
     }));
 
-    void fetchJson<SearchResponse>("/search?" + requestParams.toString())
+    void fetchJson<SearchResponse>("/search?" + requestParams.toString(), controller.signal)
       .then((response) => {
-        setState((currentState) => ({
+        if (controller.signal.aborted) return;
+        pendingPage.current = null;
+        const merged = {
+          ...response,
+          ...appendListingPage(state.response!.listings, response.listings),
+        };
+        rememberResults(resultsKey, merged, { append: true });
+        setState({
           isLoadingMore: false,
           loadMoreErrorMessage: undefined,
-          response: currentState.response
-            ? {
-                ...response,
-                listings: mergeUniqueListings(currentState.response.listings, response.listings),
-              }
-            : response,
+          response: merged,
+          resultsKey,
           status: "success",
-        }));
+        });
       })
       .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        pendingPage.current = null;
         setState((currentState) => ({
           ...currentState,
           isLoadingMore: false,
@@ -2409,7 +2529,7 @@ function SearchRoutePage({
   }
 
   async function handleSaveSearch() {
-    if (!hasActiveSearch) {
+    if (!values.query.trim()) {
       return;
     }
 
@@ -2451,7 +2571,7 @@ function SearchRoutePage({
   }
 
   async function handleSaveFilters() {
-    if (!hasActiveSearch) {
+    if (!preset) {
       return;
     }
 
@@ -2466,22 +2586,7 @@ function SearchRoutePage({
     setSaveErrorMessage(undefined);
 
     try {
-      await sendJson<SavedFiltersResponse>("/me/saved-filters", "POST", {
-        brand: values.brand?.trim() || undefined,
-        category: values.category?.trim() || undefined,
-        condition: values.condition || undefined,
-        currency: values.currency?.trim() || undefined,
-        label: buildSavedFilterLabel(values),
-        marketStatus: values.marketStatus || undefined,
-        params: createSearchParams(values).toString(),
-        queryText: values.query.trim() || undefined,
-        size: values.size?.trim() || undefined,
-        source: values.source.trim() || undefined,
-        listingType: values.listingType || undefined,
-        minPrice: values.minPrice ? Number(values.minPrice) : undefined,
-        maxPrice: values.maxPrice ? Number(values.maxPrice) : undefined,
-        sortMode: values.sort,
-      });
+      await sendJson<SavedSearchesResponse>("/me/saved-searches", "POST", preset);
       void recordEngagementEvent({
         eventType: "saved_filter",
         properties: {
@@ -2552,22 +2657,26 @@ function SearchRoutePage({
       <div className="inline-actions">
         {session ? (
           <>
-            <button
-              className="secondary-button"
-              disabled={savingAction !== null}
-              onClick={handleSaveSearch}
-              type="button"
-            >
-              {savingAction === "search" ? "Saving search..." : "Save search"}
-            </button>
-            <button
-              className="secondary-button"
-              disabled={savingAction !== null}
-              onClick={handleSaveFilters}
-              type="button"
-            >
-              {savingAction === "filters" ? "Saving filters..." : "Save filters"}
-            </button>
+            {values.query.trim() ? (
+              <button
+                className="secondary-button"
+                disabled={savingAction !== null}
+                onClick={handleSaveSearch}
+                type="button"
+              >
+                {savingAction === "search" ? "Saving search..." : "Save search"}
+              </button>
+            ) : null}
+            {preset ? (
+              <button
+                className="secondary-button"
+                disabled={savingAction !== null}
+                onClick={handleSaveFilters}
+                type="button"
+              >
+                {savingAction === "filters" ? "Saving filters..." : "Save filters"}
+              </button>
+            ) : null}
             <button
               className="secondary-button"
               disabled={savingAction !== null}
@@ -2588,6 +2697,11 @@ function SearchRoutePage({
           </>
         )}
       </div>
+      {session && preset && values.query.trim() ? (
+        <p className="page-description">
+          Save search keeps your keywords and filters. Save filters leaves out the keywords.
+        </p>
+      ) : null}
       <p className="page-description">
         Watchlists save what you want to track. In-app matches require the production PostgreSQL
         worker.
@@ -2618,6 +2732,7 @@ function SearchRoutePage({
           onRetry={handleRetry}
           onToggleLike={handleToggleLike}
           query={query}
+          resultsKey={resultsKey}
           state={state}
           summary={describeSearch(values)}
           viewContextId={`search:${searchKey}`}
@@ -2671,9 +2786,6 @@ function RecentSearchesRoutePage({
 
         if (isAuthRequiredError(error)) {
           onAuthFailure();
-          setEntries(loadRecentSearches());
-          setErrorMessage(undefined);
-          setStatus("success");
           return;
         }
 
@@ -2705,9 +2817,6 @@ function RecentSearchesRoutePage({
       .catch((error: unknown) => {
         if (isAuthRequiredError(error)) {
           onAuthFailure();
-          setEntries(loadRecentSearches());
-          setErrorMessage(undefined);
-          setStatus("success");
           return;
         }
 
@@ -2750,7 +2859,11 @@ function RecentSearchesRoutePage({
             <div className="section-heading section-heading--split">
               <div>
                 <h2>{entries.length} recent searches</h2>
-                <p>Jump back into a recent query without rebuilding your filters.</p>
+                <p>
+                  {session
+                    ? "These searches are saved to your account."
+                    : "Anyone using this browser can see these guest searches."}
+                </p>
               </div>
               <button className="secondary-button" onClick={handleClear} type="button">
                 Clear history
@@ -2903,42 +3016,15 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
   if (state.locked) {
     return (
       <AnalyticsPage>
-        <section className="analytics-shell">
-          <section className="market-header market-header--analytics">
-            <div>
-              <h2>Observed pricing context</h2>
-              <p className="page-description">
-                {state.message ??
-                  "Observed market analytics require an active persisted entitlement."}
-              </p>
-            </div>
-            <div className="chip-row">
-              <span className="info-chip info-chip--accent">Premium</span>
-              <span className="info-chip">Entitlement required</span>
-            </div>
-          </section>
-
-          <div className="analytics-preview-grid">
-            {[
-              "Observed brand ranges",
-              "Category pricing context",
-              "Cautious under-market signals",
-              "Seen-listings summaries",
-            ].map((title) => (
-              <article
-                key={title}
-                className="analytics-preview-card analytics-preview-card--locked"
-              >
-                <h2>{title}</h2>
-              </article>
-            ))}
-          </div>
-
-          <p className="analytics-note">
-            Access is never inferred from a username. Development grants are explicitly non-billing
-            and disabled in production.
-          </p>
-        </section>
+        <StateCard
+          title="Sign in to see potential deals"
+          body="Free during beta. Compare asking prices and review recent market activity."
+          action={
+            <Link className="secondary-button link-button" to="/login">
+              Log in
+            </Link>
+          }
+        />
       </AnalyticsPage>
     );
   }
@@ -2948,13 +3034,14 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
       <section className="analytics-shell">
         <section className="market-header market-header--analytics">
           <div>
-            <h2>{state.premiumAccess?.planName ?? "Observed pricing context"}</h2>
+            <h2>Market overview</h2>
             <p className="page-description">
-              Based on listings ClosetSearch has observed. Not financial advice. Not a prediction.
+              We separate confirmed sales from asking prices. Neither guarantees what a buyer will
+              pay.
             </p>
           </div>
           <div className="chip-row">
-            <span className="info-chip info-chip--accent">Premium analytics</span>
+            <span className="info-chip info-chip--accent">Free beta</span>
             {state.sampleData ? <span className="info-chip">Sample data</span> : null}
           </div>
         </section>
@@ -2998,7 +3085,10 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
           {state.brandSummaries.length > 0 ? (
             <div className="analytics-card-grid">
               {state.brandSummaries.map((summary) => (
-                <article key={summary.brand} className="analytics-data-card">
+                <article
+                  key={summary.brand + ":" + summary.range.currency}
+                  className="analytics-data-card"
+                >
                   <div className="analytics-data-card__header">
                     <div>
                       <p className="eyebrow">{summary.brand}</p>
@@ -3047,7 +3137,10 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
           {state.categorySummaries.length > 0 ? (
             <div className="analytics-card-grid">
               {state.categorySummaries.map((summary) => (
-                <article key={summary.category} className="analytics-data-card">
+                <article
+                  key={summary.category + ":" + summary.range.currency}
+                  className="analytics-data-card"
+                >
                   <div className="analytics-data-card__header">
                     <div>
                       <p className="eyebrow">{summary.category}</p>
@@ -3110,7 +3203,11 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
                         {[signal.brand, signal.category].filter(Boolean).join(" • ") ||
                           signal.source}
                       </p>
-                      <h2>{signal.listingTitle}</h2>
+                      <h2>
+                        <Link to={"/listings/" + encodeURIComponent(signal.listingId)}>
+                          {signal.listingTitle} ↗
+                        </Link>
+                      </h2>
                     </div>
                     <span className="info-chip info-chip--accent">{signal.label}</span>
                   </div>
@@ -3146,6 +3243,11 @@ function AnalyticsRoutePage({ session }: { session: AuthResponse | null }) {
                       Seen {formatRecentSearchDate(signal.observedAt)}
                     </span>
                   </div>
+                  <PriceEvidence signal={signal} />
+                  <ResaleCalculator
+                    amount={signal.currentPrice}
+                    currency={signal.currentCurrency}
+                  />
                 </article>
               ))}
             </div>
@@ -3468,13 +3570,14 @@ function ProfileRoutePage({
   }
 
   function handleRunSavedSearch(params: string) {
+    const nextValues = parseSearchFormValues(new URLSearchParams(params));
     recordSearchInteraction(
-      parseSearchFormValues(new URLSearchParams(params)),
-      "profile_saved_search",
+      nextValues,
+      nextValues.query ? "profile_saved_search" : "profile_saved_filter",
     );
 
     startTransition(() => {
-      navigate(params ? "/search?" + params : "/search");
+      navigate(buildSearchPath(nextValues));
     });
   }
 
@@ -3505,7 +3608,8 @@ function ProfileRoutePage({
         ...currentState,
         savedSearches: currentState.savedSearches.filter((entry) => entry.id !== savedSearch.id),
       }));
-      setCollectionsFeedback(`Deleted saved search "${savedSearch.label}".`);
+      const kind = hasSavedKeywords(savedSearch) ? "search" : "filter";
+      setCollectionsFeedback(`Deleted saved ${kind} "${savedSearch.label}".`);
     } catch (error: unknown) {
       if (isAuthRequiredError(error)) {
         onAuthFailure();
@@ -3785,6 +3889,39 @@ function ProfileRoutePage({
     }
   }
 
+  const savedSearches: SavedSearch[] = [];
+  const presets: SavedSearch[] = [];
+  for (const entry of collectionsState.savedSearches) {
+    (hasSavedKeywords(entry) ? savedSearches : presets).push(entry);
+  }
+  const filterCount = presets.length + collectionsState.savedFilters.length;
+
+  function renderSavedSearch(savedSearch: SavedSearch) {
+    return (
+      <article key={savedSearch.id} className="recent-search-card">
+        <h2>{savedSearch.label}</h2>
+        <p>{savedSearch.description}</p>
+        <span>{formatRecentSearchDate(savedSearch.createdAt)}</span>
+        <div className="inline-actions">
+          <button
+            className="secondary-button"
+            onClick={() => handleRunSavedSearch(savedSearch.params)}
+            type="button"
+          >
+            {hasSavedKeywords(savedSearch) ? "Open search" : "Apply filters"}
+          </button>
+          <button
+            className="secondary-button"
+            onClick={() => handleDeleteSavedSearch(savedSearch)}
+            type="button"
+          >
+            Delete
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <ProfilePage>
       <section className="profile-grid">
@@ -3798,16 +3935,12 @@ function ProfileRoutePage({
         <article className="profile-panel">
           <p className="eyebrow">Saved overview</p>
           <h2>
-            {likes.length +
-              collectionsState.savedSearches.length +
-              collectionsState.savedFilters.length +
-              collectionsState.watchlists.length}
+            {likes.length + savedSearches.length + filterCount + collectionsState.watchlists.length}
           </h2>
           <p>
-            {likes.length} likes • {collectionsState.savedSearches.length} saved searches
+            {likes.length} likes • {savedSearches.length} saved searches
             <br />
-            {collectionsState.savedFilters.length} saved filters •{" "}
-            {collectionsState.watchlists.length} watchlists
+            {filterCount} saved filters • {collectionsState.watchlists.length} watchlists
           </p>
         </article>
 
@@ -3885,36 +4018,12 @@ function ProfileRoutePage({
           <div className="section-heading section-heading--split">
             <div>
               <h2>Saved searches</h2>
-              <p>Jump back into your saved search params without rebuilding them.</p>
+              <p>Reopen a search with its keywords and filters.</p>
             </div>
           </div>
 
-          {collectionsState.savedSearches.length > 0 ? (
-            <div className="recent-search-grid">
-              {collectionsState.savedSearches.map((savedSearch) => (
-                <article key={savedSearch.id} className="recent-search-card">
-                  <h2>{savedSearch.label}</h2>
-                  <p>{savedSearch.description}</p>
-                  <span>{formatRecentSearchDate(savedSearch.createdAt)}</span>
-                  <div className="inline-actions">
-                    <button
-                      className="secondary-button"
-                      onClick={() => handleRunSavedSearch(savedSearch.params)}
-                      type="button"
-                    >
-                      Open search
-                    </button>
-                    <button
-                      className="secondary-button"
-                      onClick={() => handleDeleteSavedSearch(savedSearch)}
-                      type="button"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+          {savedSearches.length > 0 ? (
+            <div className="recent-search-grid">{savedSearches.map(renderSavedSearch)}</div>
           ) : (
             <StateCard
               body="Save a search from the search page to reuse it here later."
@@ -3925,14 +4034,15 @@ function ProfileRoutePage({
           <div className="section-heading section-heading--split">
             <div>
               <h2>Saved filters</h2>
-              <p>Reuse your source, sort, type, and price presets from one place.</p>
+              <p>Apply a preset and add new keywords to narrow the results.</p>
             </div>
           </div>
 
-          {collectionsState.savedFilters.length > 0 ? (
+          {filterCount > 0 ? (
             <div className="recent-search-grid">
+              {presets.map(renderSavedSearch)}
               {collectionsState.savedFilters.map((savedFilter) => (
-                <article key={savedFilter.id} className="recent-search-card">
+                <article key={`legacy-${savedFilter.id}`} className="recent-search-card">
                   <h2>{savedFilter.label}</h2>
                   <p>{formatFilterSummary(savedFilter, preferredCurrency)}</p>
                   <span>{formatRecentSearchDate(savedFilter.updatedAt)}</span>
@@ -4895,6 +5005,8 @@ function LoginRoutePage({
   session: AuthResponse | null;
 }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const saveId: unknown = state?.saveId;
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string>();
@@ -4914,7 +5026,13 @@ function LoginRoutePage({
       onAuthSuccess(nextSession);
 
       startTransition(() => {
-        navigate(hasCompletedOnboarding(nextSession) ? "/profile" : "/onboarding");
+        if (!hasCompletedOnboarding(nextSession)) {
+          navigate("/onboarding");
+        } else if (typeof saveId === "string" && saveId && saveId !== "." && saveId !== "..") {
+          navigate("/listings/" + encodeURIComponent(saveId), { replace: true });
+        } else {
+          navigate("/profile");
+        }
       });
     } catch (error: unknown) {
       setErrorMessage(getAuthErrorMessage(error, "Login failed."));
@@ -5146,6 +5264,8 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [session, setSession] = useState<AuthResponse | null>(null);
   const [isSessionLoading, setIsSessionLoading] = useState(() => typeof window !== "undefined");
+  const [allowGuestHistory, setAllowGuestHistory] = useState(false);
+  const initialSession = useRef<AbortController | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | undefined>();
 
   useEffect(() => {
@@ -5155,13 +5275,20 @@ export function AppLayout() {
 
     const controller = new AbortController();
 
+    initialSession.current = controller;
     void loadUserSession(controller.signal)
       .then((nextSession) => {
+        if (controller.signal.aborted) return;
+        setAllowGuestHistory(nextSession === null);
         setSession(nextSession);
         setIsSessionLoading(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!controller.signal.aborted) {
+          if (isAuthRequiredError(error)) {
+            handleSessionExpired();
+            return;
+          }
           setSession(null);
           setIsSessionLoading(false);
         }
@@ -5173,12 +5300,15 @@ export function AppLayout() {
   }, []);
 
   function handleSessionChange(nextSession: AuthResponse) {
+    initialSession.current?.abort();
+    setAllowGuestHistory(false);
     setSession(nextSession);
     setIsSessionLoading(false);
     setSessionNotice(undefined);
   }
 
   function handleSessionExpired() {
+    setAllowGuestHistory(false);
     setSession(null);
     setIsSessionLoading(false);
     setSessionNotice(
@@ -5230,7 +5360,7 @@ export function AppLayout() {
           </div>
           <div>
             <p className="brand-kicker">ClosetSearch</p>
-            <p className="topbar-title">Cross-market signal desk</p>
+            <p className="topbar-title">Archive & designer resale</p>
           </div>
         </Link>
         <GlobalSearchBar />
@@ -5260,28 +5390,6 @@ export function AppLayout() {
           )}
         </div>
       </header>
-
-      <div aria-label="Connected marketplace network" className="marketplace-ticker">
-        <div className="marketplace-ticker__track">
-          {[0, 1].map((setIndex) => (
-            <div
-              aria-hidden={setIndex === 1 ? "true" : undefined}
-              className="marketplace-ticker__set"
-              key={setIndex}
-            >
-              <span className="marketplace-ticker__lead">
-                <i aria-hidden="true" /> Live network
-              </span>
-              {marketplaceTickerItems.map((marketplace) => (
-                <span className="marketplace-ticker__market" key={marketplace.label}>
-                  <strong>{marketplace.label}</strong>
-                  <small>{marketplace.region}</small>
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
 
       <nav aria-label="Primary" className="primary-nav">
         <div className="primary-nav__scroll">
@@ -5333,12 +5441,35 @@ export function AppLayout() {
             path="/suggested"
           />
           <Route
-            element={<SearchRoutePage onAuthFailure={handleSessionExpired} session={session} />}
+            element={
+              <SearchRoutePage
+                allowGuestHistory={allowGuestHistory}
+                onAuthFailure={handleSessionExpired}
+                session={session}
+              />
+            }
             path="/search"
           />
           <Route
             element={
-              <RecentSearchesRoutePage onAuthFailure={handleSessionExpired} session={session} />
+              isSessionLoading ? (
+                <RecentSearchesPage>
+                  <StateCard body="Checking your session." title="Fetching history" />
+                </RecentSearchesPage>
+              ) : session || allowGuestHistory ? (
+                <RecentSearchesRoutePage
+                  key={session?.userId ?? "guest"}
+                  onAuthFailure={handleSessionExpired}
+                  session={session}
+                />
+              ) : (
+                <RecentSearchesPage>
+                  <StateCard
+                    body="Reload to check your session or log in to see your account searches."
+                    title="Recent searches paused"
+                  />
+                </RecentSearchesPage>
+              )
             }
             path="/recent-searches"
           />
@@ -5385,7 +5516,23 @@ export function AppLayout() {
           />
           <Route element={<BrandsRoutePage />} path="/brands" />
           <Route element={<BrandDetailRoutePage />} path="/brands/:slug" />
-          <Route element={<ListingDetailRoutePage />} path="/listings/:listingId" />
+          <Route
+            element={
+              <ListingDetailRoutePage
+                renderSave={(listing) =>
+                  isSessionLoading ? null : (
+                    <PieceSave
+                      key={session?.userId}
+                      listing={listing}
+                      onAuthFailure={handleSessionExpired}
+                      session={session}
+                    />
+                  )
+                }
+              />
+            }
+            path="/listings/:listingId"
+          />
           <Route element={<NotFoundPage />} path="*" />
         </Routes>
       </main>

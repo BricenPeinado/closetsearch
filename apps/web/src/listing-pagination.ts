@@ -29,3 +29,10 @@ export function mergeUniqueListings(current: Listing[], incoming: Listing[]) {
 
   return mergedListings;
 }
+
+// The API keeps only recent duplicate keys. A much older overlap can still
+// yield an entirely familiar page in a long browser session.
+export function appendListingPage(current: Listing[], incoming: Listing[]) {
+  const listings = mergeUniqueListings(current, incoming);
+  return { listings, manualLoad: listings.length === current.length };
+}

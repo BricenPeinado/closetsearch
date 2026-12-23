@@ -1,15 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Listing } from "@closetsearch/shared";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { listingStatus, readTaggedSize, type Listing } from "@closetsearch/shared";
+import { Link, useParams } from "react-router-dom";
 import { ApiClientError, fetchJson } from "../api-client";
 import { isListingEngagementEligible, recordEngagementEvent } from "../engagement-client";
-import {
-  loadRememberedListing,
-  normalizeListingContext,
-  normalizeListingDetailPayload,
-  rememberListingForDetail,
-  type ListingWithContext,
-} from "../listing-detail-data";
+import { normalizeListingDetailPayload, type ListingWithContext } from "../listing-detail-data";
+import { offerShippingSummary } from "../offer-pricing";
 import {
   containsJapaneseText,
   formatDateTime,
@@ -20,6 +15,10 @@ import {
   getPreferredTimeZone,
 } from "../product-formatting";
 import { PriceTrendPanel } from "./price-trend-panel";
+import { ListingJump, PieceComparison } from "./piece-comparison";
+import { ResaleCalculator } from "./resale-calculator";
+import { MarketLinks } from "./market-links";
+import { ListingPhoto } from "./listing-photo";
 
 const fallbackImageUrl = "/listing-placeholder.svg";
 
@@ -29,14 +28,6 @@ function safeDecodeListingId(value: string) {
   } catch {
     return value;
   }
-}
-
-function routeListing(value: unknown) {
-  if (!value || typeof value !== "object") {
-    return undefined;
-  }
-
-  return normalizeListingDetailPayload((value as { listing?: unknown }).listing);
 }
 
 function isJapaneseMarketplace(listing: Listing) {
@@ -100,11 +91,10 @@ function ListingGallery({ listing }: { listing: ListingWithContext }) {
   return (
     <section aria-label="Listing images" className="listing-gallery">
       <div className="listing-gallery__hero">
-        <img
-          alt={listing.title}
+        <ListingPhoto
+          priority
+          listing={listing}
           className="listing-gallery__hero-image"
-          decoding="async"
-          onError={() => setSelectedImage(fallbackImageUrl)}
           src={selectedImage}
         />
       </div>
@@ -142,10 +132,12 @@ function ListingGallery({ listing }: { listing: ListingWithContext }) {
 function ListingDetail({
   listing,
   locale,
+  saveAction,
   timeZone,
 }: {
   listing: ListingWithContext;
   locale: string;
+  saveAction?: React.ReactNode;
   timeZone: string;
 }) {
   const originalTitle = listing.originalTitle ?? listing.title;
@@ -156,6 +148,7 @@ function ListingDetail({
   const titleIsJapanese =
     containsJapaneseText(originalTitle) || listing.originalLanguage?.toLowerCase().startsWith("ja");
   const displayTitle = translatedTitle ?? listing.title;
+  const taggedSize = readTaggedSize(displayTitle, listing.size);
   const originalDescription = listing.originalDescription ?? listing.description;
   const translatedDescription =
     listing.translatedDescription && listing.translatedDescription !== originalDescription
@@ -166,8 +159,9 @@ function ListingDetail({
   const displayPrice = pricing?.display;
   const shippingPrice = pricing?.shipping ?? listing.shipping?.cost;
   const landedPrice = pricing?.landed;
+  const shipping = offerShippingSummary(listing, locale);
   const auction = listing.auction;
-  const status = listing.lifecycle?.status ?? listing.market?.status ?? "unknown";
+  const status = listingStatus(listing);
   const sellerName = listing.seller?.displayName ?? listing.seller?.username;
   const japaneseMarketplace = isJapaneseMarketplace(listing);
   const proxyNote =
@@ -212,9 +206,10 @@ function ListingDetail({
           </div>
           <div className="chip-row">
             <span className="info-chip info-chip--accent">{listing.source.name}</span>
-            <span className="info-chip">
-              {listing.listingType === "auction" ? "Auction" : "Buy now"}
-            </span>
+            {listing.listingType === "auction" ? <span className="info-chip">Auction</span> : null}
+            {listing.listingType === "buy_now" ? (
+              <span className="info-chip">Fixed price</span>
+            ) : null}
             <span className={`info-chip listing-detail__status listing-detail__status--${status}`}>
               {status}
             </span>
@@ -222,7 +217,9 @@ function ListingDetail({
 
           <div className="listing-detail__title-group">
             <p className="eyebrow">{listing.brand.name || "Unknown brand"}</p>
-            <h1>{displayTitle}</h1>
+            <h1 id="listing-title" tabIndex={-1}>
+              {displayTitle}
+            </h1>
             {translatedTitle || titleIsJapanese ? (
               <div className="original-language-copy" lang={titleIsJapanese ? "ja" : undefined}>
                 <span>
@@ -241,43 +238,86 @@ function ListingDetail({
             ) : null}
           </div>
 
+          <ListingJump to="compare-heading" />
+          {status === "stale" ? (
+            <p className="translation-note">
+              This offer may have changed. Verify the last recorded price and availability with the
+              seller.
+            </p>
+          ) : null}
           <div className="listing-detail__pricing">
-            <PricingItem label="Original price" value={formatMoney(originalPrice, locale)} />
+            {status === "sold" && listing.listingType !== "auction" && listing.market?.soldPrice ? (
+              <PricingItem
+                label="Confirmed sale price"
+                value={formatMoney(listing.market.soldPrice, locale)}
+              />
+            ) : null}
+            <PricingItem
+              label="Original price"
+              note={
+                status === "sold" && listing.listingType !== "auction" && !listing.market?.soldPrice
+                  ? "The marketplace marked this piece sold. The final sale price is unconfirmed."
+                  : undefined
+              }
+              value={formatMoney(originalPrice, locale)}
+            />
             {displayPrice ? (
               <PricingItem
                 label="Converted display price"
                 note={`Rate ${displayPrice.exchangeRate} from ${displayPrice.exchangeRateSource} · ${formatDateTime(displayPrice.exchangeRateTimestamp, { locale, timeZone })}`}
                 value={formatMoney(displayPrice, locale)}
               />
-            ) : (
+            ) : originalPrice.currency !== "USD" ? (
               <PricingItem
                 label="Converted display price"
                 note="No sourced exchange rate is available."
                 value="Not available"
               />
+            ) : null}
+            {shipping ? (
+              <>
+                <PricingItem
+                  label="Delivery"
+                  value={shipping.delivery}
+                  note={shipping.destination ? "Quoted to " + shipping.destination : undefined}
+                />
+                <PricingItem
+                  label="USD subtotal"
+                  value={shipping.subtotal ?? "Unavailable"}
+                  note={
+                    shipping.subtotal
+                      ? "Item plus shipping. Excludes taxes, duties and proxy fees."
+                      : "Check the full cost with the seller."
+                  }
+                />
+              </>
+            ) : (
+              <>
+                <PricingItem
+                  label="Shipping"
+                  note={
+                    listing.shipping?.isFree
+                      ? "Marketplace reports free shipping."
+                      : listing.shipping?.type
+                  }
+                  value={
+                    listing.shipping?.isFree
+                      ? "Free"
+                      : shippingPrice
+                        ? formatMoney(shippingPrice, locale)
+                        : "Not supplied"
+                  }
+                />
+                <PricingItem
+                  label="Estimated landed price"
+                  note="Includes sourced costs only. Duties and proxy fees may be excluded."
+                  value={landedPrice ? formatMoney(landedPrice, locale) : "Not available"}
+                />
+              </>
             )}
-            <PricingItem
-              label="Shipping"
-              note={
-                listing.shipping?.isFree
-                  ? "Marketplace reports free shipping."
-                  : listing.shipping?.type
-              }
-              value={
-                listing.shipping?.isFree
-                  ? "Free"
-                  : shippingPrice
-                    ? formatMoney(shippingPrice, locale)
-                    : "Not supplied"
-              }
-            />
-            <PricingItem
-              label="Estimated landed price"
-              note="Includes only sourced price components; duties and proxy fees may be excluded."
-              value={landedPrice ? formatMoney(landedPrice, locale) : "Not available"}
-            />
           </div>
 
+          {saveAction}
           {listing.listingType === "auction" ? (
             <section aria-labelledby="auction-state-heading" className="auction-state">
               <div className="section-heading">
@@ -330,13 +370,22 @@ function ListingDetail({
 
           <dl className="listing-detail__metadata">
             <MetadataItem label="Condition" value={listing.condition ?? "Not supplied"} />
-            <MetadataItem label="Size" value={listing.size ?? "Not supplied"} />
+            <MetadataItem
+              label="Size"
+              value={
+                taggedSize.conflict
+                  ? "Check seller’s measurements"
+                  : taggedSize.label
+                    ? taggedSize.label + (listing.size ? "" : " (from title)")
+                    : "Not supplied"
+              }
+            />
             <MetadataItem label="Category" value={listing.category ?? "Not supplied"} />
             <MetadataItem
               label="Freshness"
               value={
                 listing.freshness?.observedAt || listing.lifecycle?.observedAt
-                  ? `${listing.freshness?.status ?? "observed"} · ${formatDateTime(
+                  ? `${status === "stale" ? "stale" : (listing.freshness?.status ?? "observed")} · ${formatDateTime(
                       listing.freshness?.observedAt ??
                         listing.lifecycle?.observedAt ??
                         listing.fetchedAt,
@@ -361,24 +410,36 @@ function ListingDetail({
             </section>
           ) : null}
 
-          <div className="listing-detail__handoff">
-            <a
-              className="external-cta"
-              href={externalUrl}
-              onClick={recordOutboundOpen}
-              rel={listing.attribution?.affiliate ? "noreferrer sponsored" : "noreferrer"}
-              target="_blank"
-            >
-              {externalLabel} <span aria-hidden="true">↗</span>
-            </a>
-            <p>
-              You are leaving ClosetSearch. Confirm availability, total cost, seller terms, and
-              marketplace protections before purchasing.
-            </p>
-          </div>
+          {listing.providerId === "mock" || listing.source.isMock ? (
+            <MarketLinks query={displayTitle} preview />
+          ) : (
+            <div className="listing-detail__handoff">
+              <a
+                className="external-cta"
+                href={externalUrl}
+                onClick={recordOutboundOpen}
+                rel={listing.attribution?.affiliate ? "noreferrer sponsored" : "noreferrer"}
+                target="_blank"
+              >
+                {externalLabel} <span aria-hidden="true">↗</span>
+              </a>
+              <p>
+                You are leaving ClosetSearch. Confirm availability, total cost, seller terms, and
+                marketplace protections before purchasing.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
+      <PieceComparison key={listing.id} listing={listing} locale={locale} />
+      {status === "active" && listing.listingType === "buy_now" ? (
+        <ResaleCalculator
+          key={"resale:" + listing.id}
+          amount={(displayPrice ?? originalPrice).amount}
+          currency={(displayPrice ?? originalPrice).currency}
+        />
+      ) : null}
       {translatedDescription || originalDescription ? (
         <section aria-labelledby="listing-description-heading" className="listing-description">
           <div className="section-heading">
@@ -439,37 +500,45 @@ function ListingDetail({
   );
 }
 
-export function ListingDetailRoutePage() {
-  const location = useLocation();
+interface DetailActions {
+  renderSave?: (listing: Listing) => React.ReactNode;
+}
+
+export function ListingDetailRoutePage({ renderSave }: DetailActions) {
   const { listingId = "" } = useParams();
-  const decodedListingId = safeDecodeListingId(listingId);
+  return (
+    <CatalogListing
+      key={listingId}
+      listingId={safeDecodeListingId(listingId)}
+      renderSave={renderSave}
+    />
+  );
+}
+
+function CatalogListing({ listingId, renderSave }: DetailActions & { listingId: string }) {
   const locale = getPreferredLocale();
   const timeZone = getPreferredTimeZone();
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     errorMessage?: string;
     listing?: ListingWithContext;
+    retryable?: boolean;
     status: "loading" | "success" | "error";
   }>({ status: "loading" });
 
   useEffect(() => {
-    const immediate = routeListing(location.state) ?? loadRememberedListing(decodedListingId);
-
-    if (immediate?.id === decodedListingId) {
-      const normalized = normalizeListingContext(immediate);
-      rememberListingForDetail(normalized);
-      setState({ listing: normalized, status: "success" });
-      return;
-    }
-
     const controller = new AbortController();
+    const timeout = AbortSignal.timeout(10_000);
+    const signal = AbortSignal.any([controller.signal, timeout]);
     setState({ status: "loading" });
-    void fetchJson<unknown>(`/listings/${encodeURIComponent(decodedListingId)}`, controller.signal)
+    // A card, a price comparison or a restored tab may predate a sale or price change.
+    void fetchJson<unknown>(`/listings/${encodeURIComponent(listingId)}`, signal, "no-store")
       .then((response) => {
+        signal.throwIfAborted();
         const listing = normalizeListingDetailPayload(response);
-        if (!listing || listing.id !== decodedListingId) {
+        if (!listing || listing.id !== listingId) {
           throw new Error("The listing response was incomplete.");
         }
-        rememberListingForDetail(listing);
         setState({ listing, status: "success" });
       })
       .catch((error: unknown) => {
@@ -482,16 +551,15 @@ export function ListingDetailRoutePage() {
           (error.status === 404 || error.code === "listing_not_found");
         setState({
           errorMessage: unavailable
-            ? "This listing is no longer available in ClosetSearch’s normalized catalog."
-            : error instanceof Error
-              ? error.message
-              : "The listing could not be loaded.",
+            ? "This listing is no longer in the Closet Search catalog."
+            : "We couldn’t verify this listing’s price and availability. Please try again.",
+          retryable: !unavailable,
           status: "error",
         });
       });
 
     return () => controller.abort();
-  }, [decodedListingId, location.state]);
+  }, [listingId, attempt]);
 
   if (state.status === "loading") {
     return (
@@ -511,6 +579,15 @@ export function ListingDetailRoutePage() {
           <h1>Listing unavailable</h1>
           <p>{state.errorMessage ?? "The listing could not be loaded."}</p>
           <div className="state-card__action">
+            {state.retryable ? (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setAttempt((count) => count + 1)}
+              >
+                Retry listing
+              </button>
+            ) : null}
             <Link className="secondary-button link-button" to="/search">
               Return to search
             </Link>
@@ -520,5 +597,12 @@ export function ListingDetailRoutePage() {
     );
   }
 
-  return <ListingDetail listing={state.listing} locale={locale} timeZone={timeZone} />;
+  return (
+    <ListingDetail
+      listing={state.listing}
+      locale={locale}
+      saveAction={renderSave?.(state.listing)}
+      timeZone={timeZone}
+    />
+  );
 }

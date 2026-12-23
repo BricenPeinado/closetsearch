@@ -5,7 +5,12 @@ export async function loadUserSession(signal?: AbortSignal) {
   try {
     return await fetchJson<AuthResponse>("/auth/me", signal);
   } catch (error) {
-    if (isAuthRequiredError(error)) {
+    // An expired account must not be mistaken for a fresh guest session.
+    if (
+      error instanceof ApiClientError &&
+      error.status === 401 &&
+      error.code === "unauthenticated"
+    ) {
       return null;
     }
 

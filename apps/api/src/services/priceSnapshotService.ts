@@ -1,4 +1,4 @@
-import type { Listing } from "@closetsearch/shared";
+import { listingStatus, type Listing } from "@closetsearch/shared";
 import {
   clearPriceSnapshots,
   listLatestPriceSnapshots,
@@ -15,7 +15,14 @@ function hasUsableObservedPrice(listing: Listing) {
 }
 
 function shouldRecordListing(listing: Listing) {
+  const status = listingStatus(listing);
   return (
+    (status === "active" || status === "sold" || status === "unknown") &&
+    listing.source.isMock !== true &&
+    listing.source.dataOrigin !== "mock" &&
+    listing.providerId !== "mock" &&
+    listing.analyticsEligibility?.eligible !== false &&
+    (status !== "sold" || (listing.market?.soldPrice?.amount ?? 0) > 0) &&
     listing.source.id.trim().length > 0 &&
     listing.providerListingId.trim().length > 0 &&
     listing.sourceUrl.trim().length > 0 &&

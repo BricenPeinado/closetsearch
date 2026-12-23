@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import type { Listing } from "@closetsearch/shared";
+import { listingStatus, type Listing } from "@closetsearch/shared";
 import { Link } from "react-router-dom";
 import {
   isListingEngagementEligible,
   recordEngagementEvent,
   sessionViewDeduplicator,
 } from "../engagement-client";
-import { rememberListingForDetail } from "../listing-detail-data";
 import { formatMoney } from "../product-formatting";
+import { offerShippingSummary } from "../offer-pricing";
 import { observeContinuousListingView } from "../listing-view-observer";
 
-const fallbackImageUrl = "/listing-placeholder.svg";
+import { ListingPhoto } from "./listing-photo";
 
 function formatListingType(listing: Listing) {
   if (listing.listingType === "auction") {
@@ -51,7 +51,6 @@ export function ListingCard({
   const cardReference = useRef<HTMLElement>(null);
   const metadata = [listing.category, listing.size, listing.condition].filter(Boolean).join(" • ");
   const [isSubmittingLike, setIsSubmittingLike] = useState(false);
-  const [imageSource, setImageSource] = useState(listing.imageUrl || fallbackImageUrl);
   const riskSignal =
     import.meta.env.VITE_EXPERIMENTAL_METADATA_SIGNALS === "true" ? listing.riskSignal : undefined;
   const hasListingTypeBadge = listing.listingType !== "unknown";
@@ -61,7 +60,8 @@ export function ListingCard({
     displayPrice &&
     (displayPrice.currency !== originalPrice.currency ||
       displayPrice.amountMinor !== originalPrice.amountMinor);
-  const status = listing.lifecycle?.status ?? listing.market?.status ?? "unknown";
+  const status = listingStatus(listing);
+  const shipping = offerShippingSummary(listing);
   const marketplaceName = listing.source.name || "Unknown marketplace";
   const brandName = listing.brand.name.trim() || "Unknown brand";
   const sellerName = listing.seller?.displayName ?? listing.seller?.username;
@@ -132,8 +132,6 @@ export function ListingCard({
   }
 
   function handleListingOpen() {
-    rememberListingForDetail(listing);
-
     if (!engagement || !isListingEngagementEligible(listing)) {
       return;
     }
@@ -194,25 +192,13 @@ export function ListingCard({
         </span>
       </button>
 
-      <Link
-        className="listing-card__link"
-        onClick={handleListingOpen}
-        state={{ listing }}
-        to={detailPath}
-      >
+      <Link className="listing-card__link" onClick={handleListingOpen} to={detailPath}>
         <div className="listing-card__image-wrap">
           <span className="listing-card__market-badge">{marketplaceName}</span>
           {hasListingTypeBadge ? (
             <span className="listing-card__type-badge">{formatListingType(listing)}</span>
           ) : null}
-          <img
-            alt={listing.title}
-            className="listing-card__image"
-            decoding="async"
-            loading="lazy"
-            onError={() => setImageSource(fallbackImageUrl)}
-            src={imageSource}
-          />
+          <ListingPhoto listing={listing} src={listing.imageUrl} className="listing-card__image" />
           {status !== "unknown" ? (
             <span className={`listing-card__status listing-card__status--${status}`}>{status}</span>
           ) : null}
@@ -240,32 +226,34 @@ export function ListingCard({
       <div className="listing-card__footer">
         <div className="listing-card__prices">
           <strong>{formatMoney(displayPrice ?? originalPrice)}</strong>
+          {status === "sold" && listing.listingType !== "auction" && !listing.market?.soldPrice ? (
+            <span>Sale price unconfirmed</span>
+          ) : null}
           {convertedPrice ? <span>Originally {formatMoney(originalPrice)}</span> : null}
-          {listing.pricing?.shipping ? (
+          {shipping ? (
+            <span>{shipping.cardText}</span>
+          ) : listing.pricing?.shipping ? (
             <span>Shipping {formatMoney(listing.pricing.shipping)}</span>
           ) : null}
-          {listing.pricing?.landed ? (
+          {!shipping && listing.pricing?.landed ? (
             <span>Est. landed {formatMoney(listing.pricing.landed)}</span>
           ) : null}
         </div>
         <div className="listing-card__actions">
-          <Link
-            className="listing-card__detail-action"
-            onClick={handleListingOpen}
-            state={{ listing }}
-            to={detailPath}
-          >
+          <Link className="listing-card__detail-action" onClick={handleListingOpen} to={detailPath}>
             Details
           </Link>
-          <a
-            className="listing-card__marketplace-action"
-            href={listing.sourceUrl}
-            onClick={handleMarketplaceOpen}
-            rel="noreferrer"
-            target="_blank"
-          >
-            {marketplaceName} <span aria-hidden="true">↗</span>
-          </a>
+          {!isMock && (
+            <a
+              className="listing-card__marketplace-action"
+              href={listing.sourceUrl}
+              onClick={handleMarketplaceOpen}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {marketplaceName} <span aria-hidden="true">↗</span>
+            </a>
+          )}
         </div>
       </div>
       {onDismissRecommendation ? (

@@ -115,6 +115,12 @@ test("signed-in onboarding and likes persist through the API-backed UI", async (
   await expect(page).toHaveURL("/");
   await expect(page.getByText(`@${username}`)).toBeVisible();
 
+  await test.step("save from detail after login, revisit and remove", async () => {
+    await checkDetailLikes(page, username);
+  });
+  await page.goto("/");
+  await expect(page.getByText(`@${username}`)).toBeVisible();
+
   const likeButton = page.getByRole("button", { name: "Save to likes" }).first();
   await expect(likeButton).toBeVisible();
   await likeButton.click();
@@ -129,6 +135,37 @@ test("signed-in onboarding and likes persist through the API-backed UI", async (
   await expect(page.getByRole("heading", { level: 2, name: "Liked items" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove from likes" }).first()).toBeVisible();
 });
+
+async function checkDetailLikes(page: Page, username: string) {
+  await page.context().clearCookies();
+  await page.goto("/search?q=Balenciaga");
+  const title = "Balenciaga Alaska Snow Boots Black EU 42";
+  await page.getByRole("heading", { name: title, exact: true }).click();
+  const detail = page.locator("article.listing-detail");
+  await detail.getByRole("link", { name: "Log in to save this piece" }).click();
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(detail.getByRole("heading", { level: 1 })).toHaveText(title);
+
+  const save = detail.getByRole("button", { name: "Save to likes" });
+  const remove = detail.getByRole("button", { name: "Remove from likes" });
+  await expect(save).toBeEnabled();
+  await page.route(`${apiUrl}/me/likes`, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await save.click();
+  await expect(detail.getByRole("alert")).toContainText("Couldn’t update your likes");
+  await expect(save).toHaveAttribute("aria-pressed", "false");
+  await save.click();
+  await expect(remove).toBeEnabled();
+  await page.reload();
+  await expect(remove).toHaveAttribute("aria-pressed", "true");
+  await detail.getByRole("link", { name: "View liked items in Profile" }).click();
+  await page.getByRole("heading", { name: title, exact: true }).click();
+  await remove.click();
+  await expect(save).toBeEnabled();
+  await page.reload();
+  await expect(save).toHaveAttribute("aria-pressed", "false");
+}
 
 test("signed-in watchlists persist through create, edit, and delete", async ({
   page,
@@ -205,7 +242,7 @@ test("signed-in watchlists persist through create, edit, and delete", async ({
   await expect(page.getByRole("heading", { level: 2, name: "No watchlists yet" })).toBeVisible();
 });
 
-test("signed-in free accounts remain locked out of persisted-entitlement analytics", async ({
+test("signed-in free accounts can access market research without a paid entitlement", async ({
   page,
 }, testInfo) => {
   await signUp(page, testInfo);
@@ -230,30 +267,19 @@ test("signed-in free accounts remain locked out of persisted-entitlement analyti
   };
 
   expect(analytics).toMatchObject({
-    locked: true,
-    message: expect.stringContaining("active persisted entitlement"),
+    locked: false,
     premiumAccess: {
       isPremium: false,
       planName: "Free",
       userId: session.userId,
     },
   });
-  expect(analytics).not.toHaveProperty("overview");
-
+  expect(analytics).toHaveProperty("overview");
   await page.goto("/analytics");
-
-  await expect(page.getByRole("heading", { level: 1, name: "Premium Analytics" })).toBeVisible();
-  await expect(page.getByText("Entitlement required")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Market research" })).toBeVisible();
+  await expect(page.getByText("Free beta")).toBeVisible();
   await expect(
-    page.getByText("Observed market analytics require an active persisted entitlement."),
-  ).toBeVisible();
-  await expect(
-    page.getByText(
-      "Access is never inferred from a username. Development grants are explicitly non-billing and disabled in production.",
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { level: 2, name: "Observed brand ranges" }),
+    page.getByRole("heading", { name: "Under-market signals", exact: true }),
   ).toBeVisible();
 });
 

@@ -193,12 +193,14 @@ async function upsertListingRecord(client: PgQueryable, input: ListingObservatio
        original_language,
        translated_title,
        translated_description,
-       marketplace_limitations
+       marketplace_limitations,
+       color,
+       material
      ) VALUES (
        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
        $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20,
        $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
-       $31, $32, $33, $34, $35, $36, $37::jsonb
+       $31, $32, $33, $34, $35, $36, $37::jsonb, $38, $39
      )
      ON CONFLICT (provider_id, source_listing_id) DO UPDATE SET
        source_marketplace = EXCLUDED.source_marketplace,
@@ -235,6 +237,8 @@ async function upsertListingRecord(client: PgQueryable, input: ListingObservatio
        translated_title = EXCLUDED.translated_title,
        translated_description = EXCLUDED.translated_description,
        marketplace_limitations = EXCLUDED.marketplace_limitations,
+       color = EXCLUDED.color,
+       material = EXCLUDED.material,
        updated_at = CURRENT_TIMESTAMP
      WHERE EXCLUDED.fetched_at >= listings.fetched_at
      RETURNING id, fetched_at`,
@@ -276,6 +280,8 @@ async function upsertListingRecord(client: PgQueryable, input: ListingObservatio
       input.translatedTitle ?? null,
       input.translatedDescription ?? null,
       input.marketplaceLimitations ? JSON.stringify(input.marketplaceLimitations) : null,
+      input.color ?? null,
+      input.material ?? null,
     ],
   );
 

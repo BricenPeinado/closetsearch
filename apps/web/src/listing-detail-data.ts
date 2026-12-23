@@ -30,8 +30,6 @@ export type ListingWithContext = Listing &
     auction?: ListingAuctionDetails;
   };
 
-const cachePrefix = "closetsearch.listing-detail.v1.";
-
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -222,32 +220,4 @@ export function normalizeListingDetailPayload(value: unknown) {
   }
 
   return normalizeListingContext(candidate);
-}
-
-export function rememberListingForDetail(listing: Listing) {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  try {
-    window.sessionStorage.setItem(
-      `${cachePrefix}${listing.id}`,
-      JSON.stringify(normalizeListingContext(listing)),
-    );
-  } catch {
-    // Detail navigation still works through router state when storage is unavailable.
-  }
-}
-
-export function loadRememberedListing(listingId: string) {
-  if (typeof window === "undefined") {
-    return undefined;
-  }
-
-  try {
-    const raw = window.sessionStorage.getItem(`${cachePrefix}${listingId}`);
-    return raw ? normalizeListingDetailPayload(JSON.parse(raw)) : undefined;
-  } catch {
-    return undefined;
-  }
 }

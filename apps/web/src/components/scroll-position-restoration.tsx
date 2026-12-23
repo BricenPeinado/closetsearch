@@ -1,47 +1,50 @@
-import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { useLayoutEffect } from "react";
+import { useLocation, useNavigationType } from "react-router-dom";
 
-const storagePrefix = "closetsearch.scroll.";
+const positions = new Map<string, number>();
 
 export function ScrollPositionRestoration() {
-  const location = useLocation();
-  const locationKey = `${location.pathname}${location.search}`;
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    let frameId: number | undefined;
-
-    try {
-      const storedPosition = window.sessionStorage.getItem(`${storagePrefix}${locationKey}`);
-      const parsedPosition = Number(storedPosition);
-
-      if (storedPosition && Number.isFinite(parsedPosition)) {
-        frameId = window.requestAnimationFrame(() => {
-          window.scrollTo({
-            behavior: "instant",
-            top: parsedPosition,
-          });
-        });
-      }
-    } catch {
-      // Session storage can be unavailable in privacy-restricted contexts.
-    }
-
-    return () => {
-      if (frameId !== undefined) {
-        window.cancelAnimationFrame(frameId);
-      }
-
-      try {
-        window.sessionStorage.setItem(`${storagePrefix}${locationKey}`, String(window.scrollY));
-      } catch {
-        // Navigation must still work when session storage is unavailable.
-      }
+  const { key } = useLocation();
+  const back = useNavigationType() === "POP";
+  useLayoutEffect(() => {
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    const top = back ? (positions.get(key) ?? 0) : 0;
+    let y = top;
+    let restoring = top > 0;
+    const record = () => {
+      if (!restoring) y = window.scrollY;
     };
-  }, [locationKey]);
-
+    const move = () => {
+      window.scrollTo({ behavior: "instant", top });
+      if (window.scrollY >= top - 1) stop();
+    };
+    // Wait for async results to supply enough document height. Yield instantly
+    // to manual scrolling, including keyboard and touch navigation.
+    const changes = new ResizeObserver(move);
+    const timer = window.setTimeout(stop, 3500);
+    function stop() {
+      restoring = false;
+      changes.disconnect();
+      window.clearTimeout(timer);
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("keydown", stop);
+    }
+    window.addEventListener("scroll", record, { passive: true });
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchstart", stop, { passive: true });
+    window.addEventListener("keydown", stop);
+    if (restoring) changes.observe(document.body);
+    move();
+    return () => {
+      stop();
+      window.removeEventListener("scroll", record);
+      window.history.scrollRestoration = previous;
+      positions.delete(key);
+      if (positions.size >= 32) positions.delete(positions.keys().next().value!);
+      positions.set(key, y);
+    };
+  }, [key, back]);
   return null;
 }

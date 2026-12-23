@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { pieceOffers, pieceIdentity, type SearchResponse } from "@closetsearch/shared";
 import { Readable } from "node:stream";
 import type { Brand } from "@closetsearch/shared";
 import type { Provider } from "@closetsearch/providers";
@@ -736,6 +737,52 @@ describe("handleRequest", () => {
     });
   });
 
+  it("accepts designer display names and aliases in the brand filter", async () => {
+    for (const name of ["Issey Miyake", "IM", "issey-miyake", "イッセイミヤケ"]) {
+      const url = "/search?brands=" + encodeURIComponent(name);
+      const response = await runRequest(createRequest("GET", url));
+      const hits = JSON.parse(response.body) as SearchResponse;
+      expect(hits.listings.map((item) => item.brand.slug)).toEqual(["issey-miyake"]);
+    }
+  });
+
+  it("resolves an exact designer search without changing the shopper's text", async () => {
+    for (const text of ["IM", "issey-miyake", "イッセイ ミヤケ"]) {
+      const response = await runRequest(
+        createRequest("GET", "/search?q=" + encodeURIComponent(text)),
+      );
+      const hits = JSON.parse(response.body) as SearchResponse;
+      expect(hits.query.text).toBe(text);
+      expect(hits.listings.map((item) => item.brand.slug)).toEqual(["issey-miyake"]);
+    }
+    const filtered = await runRequest(createRequest("GET", "/search?q=IM&brands=undercover"));
+    expect(JSON.parse(filtered.body).listings).toHaveLength(0);
+  });
+
+  it("compares matching Balenciaga boots across sizes without counting high variants as the same piece", async () => {
+    const s = await runRequest(createRequest("GET", "/search?q=Balenciaga"));
+    const hits = JSON.parse(s.body) as SearchResponse;
+    expect(hits.listings).toHaveLength(4);
+    const target = hits.listings.find((l) => l.price.amount === 420)!;
+    const model = pieceIdentity(target.brand.name, target.title)!;
+    const other = await runRequest(
+      createRequest(
+        "GET",
+        "/search?q=" +
+          encodeURIComponent(model.query) +
+          "&listingType=buy_now&marketScope=active&pageSize=48",
+      ),
+    );
+    const candidates = JSON.parse(other.body) as SearchResponse;
+    expect(pieceOffers(target, candidates.listings).map((l) => l.price.amount)).toEqual([310, 345]);
+    const detail = await runRequest(
+      createRequest("GET", "/listings/" + encodeURIComponent(target.id)),
+    );
+    expect(detail.statusCode).toBe(200);
+    expect(JSON.parse(detail.body).listing.description).toContain("EU 42");
+    expect(getObservedPriceSnapshots()).toHaveLength(0);
+  });
+
   it("returns normalized fixture search results without using mock data for analytics", async () => {
     const snapshot = await runRequest(createRequest("GET", "/search?q=jacket"));
 
@@ -856,15 +903,18 @@ describe("handleRequest", () => {
     });
   });
 
-  it("keeps analytics locked without a persisted entitlement, regardless of username", async () => {
+  it("opens beta analytics to authenticated users without granting paid entitlements", async () => {
     const lockedSnapshot = await runRequest(createRequest("GET", "/analytics/overview"));
     const signedOutBody = JSON.parse(lockedSnapshot.body) as Record<string, unknown>;
 
     expect(signedOutBody).toMatchObject({
       locked: true,
-      message: expect.stringContaining("persisted entitlement"),
+      message: expect.stringContaining("Sign in"),
     });
     expect(signedOutBody).not.toHaveProperty("premiumPreviewUsername");
+    const signedOutSignals = await runRequest(createRequest("GET", "/analytics/underpriced"));
+    expect(JSON.parse(signedOutSignals.body)).toMatchObject({ locked: true });
+    expect(JSON.parse(signedOutSignals.body)).not.toHaveProperty("signals");
 
     const usernameOnly = await signupAndGetSession("premiumdemo", "mohaircoat");
     const signedInSnapshot = await runRequest(
@@ -875,14 +925,14 @@ describe("handleRequest", () => {
     const signedInBody = JSON.parse(signedInSnapshot.body) as Record<string, unknown>;
 
     expect(signedInBody).toMatchObject({
-      locked: true,
+      locked: false,
       premiumAccess: {
         isPremium: false,
         planName: "Free",
         userId: usernameOnly.body.userId,
       },
     });
-    expect(signedInBody).not.toHaveProperty("overview");
+    expect(signedInBody).toHaveProperty("overview");
   });
 
   it("persists recent searches through authenticated API routes", async () => {

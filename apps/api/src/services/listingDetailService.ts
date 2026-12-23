@@ -1,3 +1,4 @@
+import { getCurrencyFractionDigits } from "@closetsearch/shared";
 import type {
   Brand,
   Listing,
@@ -84,19 +85,7 @@ interface ImageRow extends QueryResultRow {
   width: number | null;
 }
 
-const zeroFractionCurrencies = new Set(["CLP", "JPY", "KRW", "VND"]);
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "OMR", "TND"]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function fractionDigits(currency: string) {
-  const normalized = currency.trim().toUpperCase();
-
-  if (zeroFractionCurrencies.has(normalized)) {
-    return 0;
-  }
-
-  return threeFractionCurrencies.has(normalized) ? 3 : 2;
-}
 
 function exactMinor(value: string | number | bigint) {
   const parsed = typeof value === "bigint" ? value : BigInt(value);
@@ -117,7 +106,7 @@ function money(
   }
 
   const normalizedCurrency = currency.trim().toUpperCase();
-  const digits = fractionDigits(normalizedCurrency);
+  const digits = getCurrencyFractionDigits(normalizedCurrency);
   const normalizedMinor = exactMinor(amountMinor);
 
   return {
@@ -499,7 +488,9 @@ export class ListingDetailService {
     const publicId = formatPublicListingId(row.provider_id, row.source_listing_id);
     const lifecycleStatus =
       row.availability === "available"
-        ? ("active" as const)
+        ? isStale
+          ? ("stale" as const)
+          : ("active" as const)
         : row.availability === "sold" ||
             row.availability === "stale" ||
             row.availability === "removed" ||
@@ -579,7 +570,7 @@ export class ListingDetailService {
       market:
         row.market_status === "active" || row.market_status === "sold"
           ? {
-              askingPrice: originalPrice,
+              askingPrice: row.market_status === "active" ? originalPrice : undefined,
               isExcludedFromAnalytics: !row.analytics_eligible,
               soldPrice: confirmedSoldPrice,
               status: row.market_status,

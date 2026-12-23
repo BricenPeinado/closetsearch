@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { CANONICAL_BRANDS, resolveCanonicalBrand } from "./brand-registry.js";
+import {
+  brandFromTitle,
+  CANONICAL_BRANDS,
+  registeredBrand,
+  resolveCanonicalBrand,
+} from "./brand-registry.js";
 
 describe("canonical brand registry", () => {
+  it("prefers a specific designer prefix and requires clear title evidence", () => {
+    expect(brandFromTitle("Rick Owens DRKSHDW Ramones sneakers")?.slug).toBe("rick-owens-drkshdw");
+    expect(brandFromTitle("CDG Homme jacket")?.slug).toBe("comme-des-garcons");
+    expect(brandFromTitle("キャピタル Boro jacket")?.slug).toBe("kapital");
+    expect(brandFromTitle("BalenciagaStyle Alaska Boots")).toBeUndefined();
+    expect(brandFromTitle("Balenciaga inspired boots")).toBeUndefined();
+    expect(brandFromTitle("IM selling boots")).toBeUndefined();
+    expect(registeredBrand("IM")?.slug).toBe("issey-miyake");
+    expect(registeredBrand("Not in the directory")).toBeUndefined();
+  });
+
   it("resolves maintained aliases and punctuation consistently", () => {
     expect(resolveCanonicalBrand("CDG")).toMatchObject({
       name: "Comme des Garçons",

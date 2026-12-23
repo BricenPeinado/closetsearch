@@ -5,6 +5,144 @@ dated, and easy to revisit. Earlier entries preserve the state and rationale at
 the time they were accepted; later decisions supersede production behavior where
 they conflict with preview-era wording.
 
+## 2026-12-23 · Guest search history on shared browsers
+
+Only an explicit guest response from the initial session check enables
+browser history for recent searches. Results may load before identity is
+known. Record a query only after its own results succeed for that session.
+An expired account or a failed check pauses history until login or reload.
+Keep existing guest entries intact. This controls the app's recent searches,
+not URLs retained by the browser itself.
+
+## 2026-12-23 · Reusable account filters
+
+Store new presets as keyword-free saved searches. Both database drivers
+already store the full search parameters per account. This preserves sizes,
+conditions, currency and decimal prices without a second schema for filters.
+The profile groups keyword-free searches with older saved filters and uses
+the original storage route for each deletion. Earlier presets retain only
+the fields their storage supported.
+
+## 2026-12-23 · Fastenings in model comparisons
+
+Treat explicit fastening terms as part of a model's identity. Normalize
+common spellings such as lace-up and lace up. Keep zip location and length
+when supplied. A fastening alone cannot establish a model. A title missing
+the fastening can miss a real match, but this keeps conflicting or unverified
+versions out of the same comparison and resale median.
+
+## 2026-12-23 · Designer and model checks
+
+Keep the entire item query for provider ranking. For a recognized designer
+and named model with a garment type, check the label and require all
+normalized model, garment and edition terms within one title before
+pagination. Accept original or translated titles. This can miss incomplete
+titles. Discovery allows extra qualifiers while offer comparisons require
+a matching model and compatible variants. Preserve explicit Brand filters
+and leave broad queries and marked collaborations to the provider.
+
+## 2026-12-23 · Ranking delivery destinations
+
+Use the original quote's destination country as the comparison reference.
+Never infer the shopper's address. Sort that country's USD subtotals first
+and calculate savings only against the first matching quote. Keep offers
+with other or missing destinations visible and identify them separately.
+
+## 2026-12-23 · Comparing shipping quotes
+
+Default to item prices and let shoppers opt into quoted shipping. Add in
+the source currency and convert the combined amount once. Rank incomplete
+quotes after USD subtotals. Show a savings figure only for two known
+matching destination countries. The quote excludes duties, taxes and proxy
+fees. Keep shipping out of market medians and the resale calculator's
+purchase amount so shoppers can include it in their own expense estimates.
+
+## 2026-12-22 · Archive discovery and free research
+
+Prioritize brand search, continuous browsing and price comparison. Match
+conservatively on transparent title evidence and keep size and price provenance
+visible. A possible match does not certify an exact edition or authenticity.
+During beta, authenticated accounts can access observed pricing research without
+receiving a paid entitlement. No billing integration is active.
+
+Translate one registered Brand filter into a text query on eBay and Grailed
+when the adapter cannot scope a search by brand. Check normalized brand
+evidence after retrieving the cached batch, before selecting a page. Keep
+provider records intact and omit totals that include unrelated listings.
+This trades some recall for precision when brand metadata is missing.
+
+Resolve exact designer queries in the search bar before generating provider
+requests and pagination keys. This prevents short aliases such as IM from
+matching unrelated words such as denim. Keep the shopper's text in the URL
+and response. Longer item queries still use free text.
+
+Keep the next marketplace position after eight filtered or overlapping
+pages. Pause automatic loading when a batch contributes nothing new. This
+keeps request volume bounded while letting a shopper continue. Stop a source
+that repeats a position within a scan and report degraded coverage.
+
+Use the provider currency scale for ingestion, stored prices, filters and
+display. Recompute a saved conversion from its original amount and rate
+before using it. Reject a conflicting conversion while retaining the
+original ask. Apply the same fallback to price ordering and display so an
+outage cannot hide the USD amount that determined an offer's rank.
+
+Verify availability and listing type when explicitly filtered, even if the
+provider accepted the filter. Do this before pagination because a provider
+can return a mixture of sold items, auctions and active fixed-price offers.
+
+Sold status on a listing confirms availability changed. It does not confirm
+what a buyer paid. Keep a listing visible with an unconfirmed amount and
+exclude it from sales research. Only a separate final price can supply a
+sale observation. Never use a generic update time as a transaction date.
+
+Keep color and material evidence through normalization, search and pricing.
+In the comparison view, allow missing attributes but reject conflicts. For
+deal screening, separate unknown variants from known ones so unsupported
+comparisons cannot lift an asking-price or sold-price median.
+
+Use exact minor units for deal thresholds. Keep the sum of both middle
+amounts until the comparison is complete, including half-cent medians.
+Display whole percentage discounts rounded down.
+
+Preserve the sizing system when reconciling a provider size with an explicit
+size in the title. Treat EU 42 and 42 EU as equivalent, but leave a bare
+42 separate unless the title supplies its system. Keep conflicting or
+multiple tags visible in general browsing and out of same-size comparisons
+and resale estimates. Never convert sizes across regions.
+
+Show the range endpoints and the one or two observations behind the median
+on each deal card. Use the same sorted group and exclude the candidate from
+its own evidence. This keeps the payload bounded to four comparable rows
+per card, even on widely traded models. Link to normalized catalog entries
+and label the observation time so later price changes remain understandable.
+
+Fetch listing details from the normalized catalog on every open. The search
+grid can keep its scroll position and snapshot, but an older card cannot
+establish current availability or the price used in a resale calculation.
+Accept one catalog request per detail visit and offer a retry on temporary
+failures. A catalog observation still needs confirmation at the marketplace.
+
+Treat an active offer as stale at the provider's freshness deadline even
+before the next background refresh. Keep the last price visible with a
+warning, but omit projected savings and the resale calculator. Filter the
+latest observation for each listing after selecting it so that an expired
+offer never brings an older ask back into research. Historical sales remain
+subject to their independent observation window.
+
+Photo search runs on the device and ranks only the loaded sample. This avoids
+storing private photos or paying for inference and limits coverage to readable
+thumbnails. Prefer partial results to a long scan on slow networks. Keep
+only ranked listing IDs, sample size and a limit flag alongside the search
+results in the tab's short-lived history cache. This lets shoppers return
+from a listing without keeping their photo, descriptors or similarity scores.
+On a uniform backdrop, compare a second grid of foreground color and coverage
+to handle a change in framing. Retain the full scene as a fallback for busy
+backgrounds and clipped pieces. Include decoding in the deadline. A browser
+may still finish decoding a canceled bitmap, so close it and ignore it.
+Revisit catalogue indexing after image rights and retrieval benchmarks are
+available.
+
 ## Template
 
 ### Decision Title

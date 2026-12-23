@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Provider, ProviderFailure, ProviderSearchQuery } from "@closetsearch/providers";
+import { getCurrencyFractionDigits, listingStatus } from "@closetsearch/shared";
 import type {
   ConvertedMoney,
   Listing,
@@ -31,30 +32,13 @@ interface ProviderContinuation {
   page?: number;
 }
 
-const zeroFractionCurrencies = new Set(["CLP", "JPY", "KRW", "VND"]);
-const threeFractionCurrencies = new Set(["BHD", "IQD", "JOD", "KWD", "OMR", "TND"]);
-
-function fractionDigits(currency: string) {
-  const normalizedCurrency = currency.trim().toUpperCase();
-
-  if (zeroFractionCurrencies.has(normalizedCurrency)) {
-    return 0;
-  }
-
-  if (threeFractionCurrencies.has(normalizedCurrency)) {
-    return 3;
-  }
-
-  return 2;
-}
-
 function exactMoney(money: Money | undefined): ExactMoneyInput | undefined {
   if (!money) {
     return undefined;
   }
 
   const currency = money.currency.trim().toUpperCase();
-  const digits = money.fractionDigits ?? fractionDigits(currency);
+  const digits = money.fractionDigits ?? getCurrencyFractionDigits(currency);
   const amountMinor = money.amountMinor ?? Math.round(money.amount * 10 ** digits);
 
   if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(amountMinor) || amountMinor < 0) {
@@ -114,11 +98,7 @@ function marketStatus(
   listing: Listing,
   scope: ProviderIngestionRequest["ingestionScope"],
 ): MarketStatus {
-  if (
-    scope === "sold" ||
-    listing.market?.status === "sold" ||
-    listing.lifecycle?.status === "sold"
-  ) {
+  if (listing.market?.status === "sold" || listing.lifecycle?.status === "sold") {
     return "sold";
   }
 
@@ -132,7 +112,7 @@ function marketStatus(
     return "active";
   }
 
-  return "unknown";
+  return scope === "sold" ? "sold" : "unknown";
 }
 
 function availability(
@@ -286,7 +266,8 @@ export function toListingObservation(
 
   const normalizedMarketStatus = marketStatus(listing, scope);
   const auctionCompletedPrice = exactMoney(listing.auction?.completedPrice);
-  const soldPrice = exactMoney(listing.market?.soldPrice);
+  const reportedSale = exactMoney(listing.market?.soldPrice);
+  const soldPrice = reportedSale && reportedSale.amountMinor > 0n ? reportedSale : undefined;
   const observationKind =
     listing.listingType === "auction" && normalizedMarketStatus === "active"
       ? ("current_bid" as const)
@@ -311,11 +292,12 @@ export function toListingObservation(
 
   return {
     analyticsEligible:
+      (normalizedMarketStatus !== "sold" || !!soldPrice || !!auctionCompletedPrice) &&
       listing.source.dataOrigin !== "mock" &&
       listing.source.isMock !== true &&
       listing.analyticsEligibility?.eligible !== false &&
       listing.market?.isExcludedFromAnalytics !== true,
-    availability: availability(listing.lifecycle?.status, normalizedMarketStatus),
+    availability: availability(listingStatus(listing, fetchedAt.getTime()), normalizedMarketStatus),
     auctionBuyNowPrice: exactMoney(listing.auction?.buyNowPrice),
     auctionCompletedPrice,
     auctionCurrentBid: exactMoney(listing.auction?.currentBid),

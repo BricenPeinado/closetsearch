@@ -7,29 +7,40 @@ import type {
   ProviderSearchResponse,
   ProviderSearchResult,
 } from "@closetsearch/providers";
-import type {
-  Listing,
-  PaginationInfo,
-  SearchProviderSummary,
-  SearchQuery,
+import {
+  brandFromTitle,
+  listingStatus,
+  pieceIdentity,
+  registeredBrand,
+  type Brand,
+  type Listing,
+  type PaginationInfo,
+  type SearchProviderSummary,
+  type SearchQuery,
 } from "@closetsearch/shared";
 import { logWarn } from "../logger.js";
+import { applyDisplayCurrency, compareDisplayPrices } from "../services/exchangeRateService.js";
 import { incrementCounter, observeHistogram } from "../metrics.js";
 import { sanitizeProviderListing } from "./listing-sanitizer.js";
-import {
-  type ActiveProviderRegistration,
-  type ProviderPreflightFailure,
-  type ProviderRuntime,
+import type {
+  ActiveProviderRegistration,
+  ProviderPreflightFailure,
+  ProviderRuntime,
 } from "./registry.js";
 
 export const PROVIDER_SEARCH_CACHE_TTL_MS = 15_000;
 export const PROVIDER_SEARCH_CACHE_STALE_MS = 60_000;
-const cursorVersion = 1;
+const cursorVersion = 2;
+// Keep overlap protection bounded even after thousands of results. A partially
+// consumed marketplace page tracks its own positions until that page advances.
+const recentKeyLimit = 96;
+const maxCacheBatches = 256;
 const defaultRequestedPageSize = 24;
 const maxProviderBatchAdvances = 8;
 const locallyAppliedSortModes = new Set(["ending_soon", "popularity", "recommended"]);
 
 interface ProviderCursorState {
+  consumed?: string;
   cursor?: string;
   exhausted?: boolean;
   page?: number;
@@ -48,6 +59,7 @@ interface SearchCursorPayload {
 }
 
 interface ProviderCandidatePage {
+  batchKeys: { dedupeKey: string; dedupeKeys: string[] }[];
   availableListings: Array<{
     dedupeKey: string;
     dedupeKeys: string[];
@@ -73,6 +85,7 @@ interface CachedProviderBatch {
 }
 
 export interface ProviderSearchExecution {
+  advancedWithoutMatches?: boolean;
   failures: ProviderFailure[];
   listings: Listing[];
   pagination: PaginationInfo;
@@ -80,6 +93,18 @@ export interface ProviderSearchExecution {
 }
 
 const providerSearchCache = new Map<string, CachedProviderBatch>();
+
+export function providerSearchUnavailable(result: ProviderSearchExecution) {
+  // An exhausted provider can report success while every remaining provider
+  // fails. Return a retryable error instead of endlessly auto-fetching empties.
+  return (
+    result.listings.length === 0 &&
+    !result.advancedWithoutMatches &&
+    result.failures.length > 0 &&
+    (result.pagination.hasMore ||
+      result.providers.every((provider) => provider.status === "failure"))
+  );
+}
 
 function createFailure(
   providerId: string,
@@ -294,7 +319,7 @@ function buildProviderSummary(
   };
 }
 
-function sortListings(listings: Listing[], sort: SearchQuery["sort"]) {
+function sortListings(listings: Listing[], sort: SearchQuery["sort"], currency: string) {
   const sorted = [...listings];
   const stableTieBreak = (left: Listing, right: Listing) =>
     [left.providerId, left.providerListingId, left.id]
@@ -327,24 +352,11 @@ function sortListings(listings: Listing[], sort: SearchQuery["sort"]) {
 
   switch (sort) {
     case "price_asc":
-      sorted.sort((left, right) => {
-        const currencyComparison = left.price.currency.localeCompare(right.price.currency);
-        return (
-          currencyComparison ||
-          left.price.amount - right.price.amount ||
-          stableTieBreak(left, right)
-        );
-      });
-      break;
     case "price_desc":
-      sorted.sort((left, right) => {
-        const currencyComparison = left.price.currency.localeCompare(right.price.currency);
-        return (
-          currencyComparison ||
-          right.price.amount - left.price.amount ||
-          stableTieBreak(left, right)
-        );
-      });
+      sorted.sort(
+        (left, right) =>
+          compareDisplayPrices(left, right, sort, currency) || stableTieBreak(left, right),
+      );
       break;
     case "ending_soon":
       sorted.sort(
@@ -543,6 +555,10 @@ function getCachedProviderBatch(cacheKey: string) {
 }
 
 function setCachedProviderBatch(cacheKey: string, value: ProviderSearchResult) {
+  providerSearchCache.delete(cacheKey);
+  if (providerSearchCache.size >= maxCacheBatches) {
+    providerSearchCache.delete(providerSearchCache.keys().next().value!);
+  }
   providerSearchCache.set(cacheKey, {
     expiresAt: Date.now() + PROVIDER_SEARCH_CACHE_TTL_MS,
     staleUntil: Date.now() + PROVIDER_SEARCH_CACHE_TTL_MS + PROVIDER_SEARCH_CACHE_STALE_MS,
@@ -552,7 +568,74 @@ function setCachedProviderBatch(cacheKey: string, value: ProviderSearchResult) {
 
 function stripPaginationQuery(query: SearchQuery): ProviderSearchRequest["query"] {
   const { cursor: _cursor, page: _page, pageSize: _pageSize, ...providerQuery } = query;
+  if (query.brandSlugs?.length) {
+    const slugs = query.brandSlugs.map((value) => registeredBrand(value)?.slug ?? value);
+    providerQuery.brandSlugs = [...new Set(slugs)];
+  }
+  // A whole designer name or alias in the main search bar has the same
+  // scope as the Brand filter. Keep item queries and conflicting filters intact.
+  const exact = registeredBrand(query.text);
+  const labels = providerQuery.brandSlugs;
+  if (exact && (!labels?.length || (labels.length === 1 && labels[0] === exact.slug))) {
+    providerQuery.text = "";
+    providerQuery.brandSlugs = [exact.slug];
+  }
   return providerQuery;
+}
+
+// Other unsupported filters still go through the capability checks.
+function needsDesignerText(provider: Provider) {
+  return (
+    ["ebay", "grailed"].includes(provider.id) &&
+    provider.capabilities?.supportsSearch &&
+    provider.capabilities.supportsBrandFilter === false
+  );
+}
+
+function designerQuery(query: ProviderSearchRequest["query"], designer: Brand) {
+  const text = query.text.trim();
+  const includesDesigner = brandFromTitle(text)?.slug === designer.slug;
+  return {
+    ...query,
+    brandSlugs: undefined,
+    text: includesDesigner ? text : [designer.name, text].filter(Boolean).join(" "),
+  };
+}
+
+// A named model and garment type give enough context to check the leading
+// designer locally. Leave broad searches and collaborations to the provider.
+function modelSearch(text: string, filter?: Brand) {
+  const prefix = brandFromTitle(text);
+  if (filter && prefix && prefix.slug !== filter.slug) return;
+  const designer = filter ?? prefix;
+  if (!designer || /(?:^|\s)(?:x|collab|collaboration)(?:\s|$)|[×&+]/iu.test(text)) return;
+  const requested = pieceIdentity(designer.name, text);
+  if (!requested) return;
+
+  // Discovery allows extra details. Require all requested terms in one
+  // title, without combining fragments from different translations.
+  return {
+    designer,
+    matches(listing: Listing) {
+      const titles = new Set([listing.title, listing.translatedTitle, listing.originalTitle]);
+      for (const title of titles) {
+        if (!title) continue;
+        const candidate = pieceIdentity(designer.name, title, listing);
+        if (candidate && requested.searchTerms.every((t) => candidate.searchTerms.includes(t))) {
+          return true;
+        }
+      }
+      return false;
+    },
+  };
+}
+
+function matchesDesigner(listing: Listing, designer: Brand) {
+  const { brand } = listing;
+  if (brand.slug === "unknown" || brand.slug === "unknown-brand") {
+    return brandFromTitle(listing.title)?.slug === designer.slug;
+  }
+  return (registeredBrand(brand.name)?.slug ?? brand.slug) === designer.slug;
 }
 
 function createQueryKey(
@@ -560,7 +643,7 @@ function createQueryKey(
   requestedPageSize: number,
   activeProviders: ActiveProviderRegistration[],
 ) {
-  return stableSerialize({
+  const identity = stableSerialize({
     providers: activeProviders.map((registration) => ({
       id: registration.provider.id,
       mode: registration.mode,
@@ -569,6 +652,7 @@ function createQueryKey(
     query,
     requestedPageSize,
   });
+  return createHash("sha256").update(identity).digest("base64url");
 }
 
 function encodeCursor(payload: SearchCursorPayload) {
@@ -576,7 +660,7 @@ function encodeCursor(payload: SearchCursorPayload) {
 }
 
 function decodeCursor(cursor: string | undefined): SearchCursorPayload | null {
-  if (!cursor) {
+  if (!cursor || cursor.length > 16384) {
     return null;
   }
 
@@ -589,9 +673,29 @@ function decodeCursor(cursor: string | undefined): SearchCursorPayload | null {
       parsedValue.version !== cursorVersion ||
       typeof parsedValue.queryKey !== "string" ||
       !Array.isArray(parsedValue.providers) ||
+      parsedValue.providers.length > 5 ||
+      parsedValue.providers.some(
+        (state) =>
+          !state ||
+          typeof state.providerId !== "string" ||
+          (state.consumed !== undefined &&
+            (typeof state.consumed !== "string" ||
+              !/^(?:[\w-]{16}){0,48}$/.test(state.consumed))) ||
+          (state.page !== undefined && (!Number.isSafeInteger(state.page) || state.page < 1)) ||
+          (state.cursor !== undefined && typeof state.cursor !== "string") ||
+          (state.exhausted !== undefined && typeof state.exhausted !== "boolean") ||
+          (state.totalCount !== undefined &&
+            (!Number.isSafeInteger(state.totalCount) || state.totalCount < 0)) ||
+          (state.totalCountReliable !== undefined && typeof state.totalCountReliable !== "boolean"),
+      ) ||
       !Array.isArray(parsedValue.seenKeys) ||
-      typeof parsedValue.page !== "number" ||
-      typeof parsedValue.pageSize !== "number"
+      parsedValue.seenKeys.length > recentKeyLimit ||
+      parsedValue.seenKeys.some((key) => typeof key !== "string" || !/^[\w-]{16}$/.test(key)) ||
+      !Number.isSafeInteger(parsedValue.page) ||
+      parsedValue.page < 1 ||
+      !Number.isSafeInteger(parsedValue.pageSize) ||
+      parsedValue.pageSize < 1 ||
+      parsedValue.pageSize > 48
     ) {
       return null;
     }
@@ -682,6 +786,7 @@ function mergeProviderState(
   if (previousState) {
     return {
       providerId: registration.provider.id,
+      consumed: previousState.consumed,
       cursor: previousState.cursor,
       exhausted: previousState.exhausted,
       page: previousState.page,
@@ -845,7 +950,16 @@ async function collectProviderCandidates(
     };
   }
 
-  const providerQuery = adaptQueryForProvider(registration.provider, query);
+  const designer =
+    query.brandSlugs?.length === 1 ? registeredBrand(query.brandSlugs[0]) : undefined;
+  const model =
+    query.brandSlugs?.length && !designer ? undefined : modelSearch(query.text, designer);
+  const requestedDesigner = designer ?? model?.designer;
+  const textFallback = designer && needsDesignerText(registration.provider);
+  const providerQuery = adaptQueryForProvider(
+    registration.provider,
+    textFallback ? designerQuery(query, designer) : query,
+  );
   const unsupportedFailure = supportsQuery(registration.provider, providerQuery, initialState);
 
   if (unsupportedFailure) {
@@ -867,6 +981,10 @@ async function collectProviderCandidates(
   }
 
   let state = { ...initialState };
+  const visited = new Set<string>();
+  function position(current: ProviderCursorState) {
+    return current.cursor ? "cursor:" + current.cursor : "page:" + current.page;
+  }
 
   for (
     let attempt = 0;
@@ -874,6 +992,7 @@ async function collectProviderCandidates(
     attempt += 1
   ) {
     try {
+      visited.add(position(state));
       const response = await fetchProviderBatch(
         registration,
         providerQuery,
@@ -894,7 +1013,27 @@ async function collectProviderCandidates(
       const droppedListings = response.warnings?.some(
         (warning) => warning.code === "normalization_dropped",
       );
-      const totalCountReliable = state.totalCountReliable !== false && droppedListings !== true;
+      // Providers may return mixed inventory even for a scoped request.
+      // Check the batch before selecting a page so mismatches cannot fill it.
+      const listings = response.listings.filter((listing) => {
+        if (requestedDesigner && !matchesDesigner(listing, requestedDesigner)) return false;
+        if (model && !model.matches(listing)) return false;
+        if (query.listingTypes?.length && !query.listingTypes.includes(listing.listingType))
+          return false;
+        if (!query.marketScope) return true;
+        return (
+          listingStatus(listing) === query.marketScope &&
+          (!listing.lifecycle || listing.lifecycle.status === query.marketScope) &&
+          (!listing.market || listing.market.status === query.marketScope)
+        );
+      });
+      summary.resultCount = listings.length;
+      const totalCountReliable =
+        !textFallback &&
+        !model &&
+        listings.length === response.listings.length &&
+        state.totalCountReliable !== false &&
+        droppedListings !== true;
       const nextStateBase = {
         ...state,
         totalCount: totalCountReliable
@@ -902,21 +1041,23 @@ async function collectProviderCandidates(
           : undefined,
         totalCountReliable,
       };
-      const availableListings = response.listings
-        .map((listing) => {
-          const dedupeKeys = createListingDedupeKeys(listing);
-          return {
-            dedupeKey: dedupeKeys[0] ?? createListingDedupeKey(listing),
-            dedupeKeys,
-            listing,
-            providerId: registration.provider.id,
-          };
-        })
-        .filter((candidate) => !candidate.dedupeKeys.some((key) => seenKeys.has(key)));
+      const batchKeys = listings.map((listing) => {
+        const dedupeKeys = createListingDedupeKeys(listing);
+        return {
+          dedupeKey: dedupeKeys[0] ?? createListingDedupeKey(listing),
+          dedupeKeys,
+          listing,
+          providerId: registration.provider.id,
+        };
+      });
+      const availableListings = batchKeys.filter(
+        (candidate) => !candidate.dedupeKeys.some((key) => seenKeys.has(key)),
+      );
 
       if (availableListings.length > 0) {
         return {
           candidatePage: {
+            batchKeys,
             availableListings,
             pagination: response.pagination,
             state: nextStateBase,
@@ -928,6 +1069,17 @@ async function collectProviderCandidates(
       }
 
       state = advanceProviderState(nextStateBase, response.pagination);
+
+      if (hasProviderWork(state) && visited.has(position(state))) {
+        return {
+          nextState: { providerId: state.providerId, exhausted: true, totalCountReliable: false },
+          summary: {
+            ...summary,
+            degraded: true,
+            warnings: [...(summary.warnings ?? []), "The marketplace repeated an earlier page."],
+          },
+        };
+      }
 
       if (!hasProviderWork(state)) {
         return {
@@ -961,13 +1113,10 @@ async function collectProviderCandidates(
     }
   }
 
+  // Reaching the per-request scan limit is different from exhausting the
+  // marketplace. Preserve the first unexamined position for a manual retry.
   return {
-    nextState: {
-      providerId: state.providerId,
-      exhausted: true,
-      totalCount: state.totalCount,
-      totalCountReliable: state.totalCountReliable,
-    },
+    nextState: state,
     summary: {
       providerId: registration.provider.id,
       providerName: registration.name,
@@ -993,6 +1142,9 @@ export async function runProviderSearch(
   const cursorState = decodedCursor?.queryKey === queryKey ? decodedCursor : null;
   const currentPage = cursorState?.page ?? query.page ?? 1;
   const seenKeys = new Set(cursorState?.seenKeys ?? []);
+  for (const state of cursorState?.providers ?? []) {
+    for (const key of state.consumed?.match(/.{16}/g) ?? []) seenKeys.add(key);
+  }
   const providers = runtime.preflightFailures.map(createFailureSummary);
   const failures: ProviderFailure[] = runtime.preflightFailures.map(({ failure }) => failure);
   const collectionResults = await Promise.all(
@@ -1052,10 +1204,16 @@ export async function runProviderSearch(
     }
   }
 
-  const selectedCandidates = sortListings(
-    Array.from(uniqueCandidates.values()).map((candidate) => candidate.listing),
-    query.sort,
-  )
+  const candidates = Array.from(uniqueCandidates.values(), (candidate) => candidate.listing);
+  const currency = query.currency || "USD";
+  // Resolve currency before the page cut. Keep provider originals for
+  // persistence, independent of the shopper's display currency.
+  const ranked =
+    (query.sort === "price_asc" || query.sort === "price_desc") &&
+    new Set(candidates.map((item) => item.price.currency)).size > 1
+      ? await applyDisplayCurrency(candidates, currency)
+      : candidates;
+  const selectedCandidates = sortListings(ranked, query.sort, currency)
     .slice(0, requestedPageSize)
     .map((listing) => {
       const dedupeKey = createListingDedupeKey(listing);
@@ -1064,7 +1222,7 @@ export async function runProviderSearch(
       return {
         dedupeKey,
         dedupeKeys: candidate?.dedupeKeys ?? createListingDedupeKeys(listing),
-        listing,
+        listing: candidate?.listing ?? listing,
         providerId: candidate?.providerId ?? listing.providerId,
       };
     });
@@ -1085,7 +1243,15 @@ export async function runProviderSearch(
     );
 
     if (hasRemainingUnseenListings) {
-      nextProviderStates.set(providerId, candidatePage.state);
+      const consumed = new Set(
+        candidatePage.batchKeys
+          .filter((candidate) => candidate.dedupeKeys.some((key) => seenKeys.has(key)))
+          .map((candidate) => candidate.dedupeKey),
+      );
+      nextProviderStates.set(providerId, {
+        ...candidatePage.state,
+        consumed: [...consumed].slice(-48).join("") || undefined,
+      });
       continue;
     }
 
@@ -1108,6 +1274,9 @@ export async function runProviderSearch(
     : undefined;
 
   return {
+    advancedWithoutMatches:
+      selectedCandidates.length === 0 &&
+      collectionResults.some(({ result }) => !result.failure && hasProviderWork(result.nextState)),
     listings: selectedCandidates.map((candidate) => candidate.listing),
     providers,
     failures,
@@ -1122,7 +1291,10 @@ export async function runProviderSearch(
             pageSize: requestedPageSize,
             providers: normalizedProviderStates,
             queryKey,
-            seenKeys: Array.from(seenKeys),
+            seenKeys: [
+              ...(cursorState?.seenKeys ?? []),
+              ...selectedCandidates.flatMap((candidate) => candidate.dedupeKeys),
+            ].slice(-recentKeyLimit),
             version: cursorVersion,
           })
         : undefined,

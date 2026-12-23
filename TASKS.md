@@ -1,5 +1,40 @@
 # Tasks
 
+## Archive discovery beta
+
+- [x] Resolve designer names and aliases in the Brand filter and verify single-label fallback against eBay and Grailed fixtures
+- [x] Resolve exact designer searches in the main search bar and check provider results against the requested label
+- [x] Check designer prefixes on named model searches before paging through mixed marketplace results
+- [x] Check model terms, generation numbers and garment types within a single title before pagination
+- [x] Continue past empty and duplicate-only batches without automatic request loops
+- [x] Check active, sold, auction and fixed-price filters against normalized marketplace responses before pagination
+- [x] Compare likely model matches, separate variants, and filter by size
+- [x] Separate fastening variants in same-piece offers and deal medians
+- [x] Keep regional and title-only size tags distinct in comparisons and deal estimates
+- [x] Check catalog prices and availability on detail visits and handle removed listings
+- [x] Exclude expired offers from active comparisons, projected savings and current research while retaining historical prices
+- [x] Preserve provider color and material and separate pricing evidence for different variants
+- [x] Default foreign-currency display to sourced USD when a quote is available
+- [x] Verify stored conversions and keep fallback prices consistent across display, ranking and comparison
+- [x] Compare item prices with quoted shipping and separate incomplete quotes
+- [x] Rank same-destination shipping quotes first and label other or unknown destinations
+- [x] Show consistent USD subtotals and shipping uncertainty on active fixed-price cards and details
+- [x] Jump between a listing and its comparison without losing filters or adding navigation history
+- [x] Make market research free to accounts and separate sold and asking evidence
+- [x] Save or remove a piece directly from its detail page and return there after login
+- [x] Save all active filters without keywords and reapply them from the profile
+- [x] Keep account searches out of browser guest history during session checks and expiry
+- [x] Evaluate the 15% cutoff using exact minor units, including half-unit medians
+- [x] Link the observations behind each deal's median and range, with source and time
+- [x] Keep sold status separate from a confirmed sale amount across marketplace adapters, ingestion and listing detail
+- [x] Rank loaded listings on device, bound thumbnail requests and restore photo order on Back
+- [x] Compare plain-background silhouettes across different framing and bound local image decoding
+- [ ] Verify real provider pagination, currency quotes and image CORS in staging
+- [ ] Verify cross-market model precision on a reviewed, authorized sample
+- [ ] Evaluate broader visual retrieval once authorized catalog images exist
+
+See [beta scope and limitations](docs/archive-beta.md) before launch.
+
 This roadmap reports the repository as it exists now. A checked item means the
 implementation and its scoped automated evidence are present; it does not turn
 an external credential, legal approval, production dataset, or provider account

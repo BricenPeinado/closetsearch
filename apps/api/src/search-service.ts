@@ -3,29 +3,20 @@ import { ApiError } from "./api-error.js";
 import { resolvePersistenceDriver } from "./db/persistence-driver.js";
 import { logWarn } from "./logger.js";
 import type { ProviderRuntime } from "./providers/registry.js";
-import { runProviderSearch } from "./providers/orchestrator.js";
+import { runProviderSearch, providerSearchUnavailable } from "./providers/orchestrator.js";
 import { rememberListings } from "./services/listingCatalogService.js";
 import { persistProviderListings } from "./services/providerListingPersistenceService.js";
 import { recordObservedListings } from "./services/priceSnapshotService.js";
 import { generateRiskSignal } from "./services/riskService.js";
-import { applyDisplayCurrency } from "./services/exchangeRateService.js";
+import { applyDisplayCurrency, compareDisplayPrices } from "./services/exchangeRateService.js";
 import { getMlRecommendationRuntime } from "./services/mlRecommendationRuntimeService.js";
 
-function getComparisonMoney(listing: Listing) {
-  return (
-    listing.pricing?.display ??
-    listing.pricing?.comparison ??
-    listing.pricing?.original ??
-    listing.price
-  );
-}
-
-export function sortListingsForSearch(listings: Listing[], sort: SearchQuery["sort"]) {
+export function sortListingsForSearch(
+  listings: Listing[],
+  sort: SearchQuery["sort"],
+  currency = "USD",
+) {
   const sorted = [...listings];
-  const comparisonCurrencies = new Set(
-    sorted.map((listing) => getComparisonMoney(listing).currency.toUpperCase()),
-  );
-  const canComparePrices = comparisonCurrencies.size <= 1;
   const timestamp = (listing: Listing) =>
     new Date(
       listing.lifecycle?.sourceUpdatedAt ?? listing.lifecycle?.listedAt ?? listing.fetchedAt,
@@ -49,22 +40,11 @@ export function sortListingsForSearch(listings: Listing[], sort: SearchQuery["so
 
   switch (sort) {
     case "price_asc":
-      if (canComparePrices) {
-        sorted.sort(
-          (left, right) =>
-            getComparisonMoney(left).amount - getComparisonMoney(right).amount ||
-            left.id.localeCompare(right.id),
-        );
-      }
-      break;
     case "price_desc":
-      if (canComparePrices) {
-        sorted.sort(
-          (left, right) =>
-            getComparisonMoney(right).amount - getComparisonMoney(left).amount ||
-            left.id.localeCompare(right.id),
-        );
-      }
+      sorted.sort(
+        (left, right) =>
+          compareDisplayPrices(left, right, sort, currency) || left.id.localeCompare(right.id),
+      );
       break;
     case "ending_soon":
       sorted.sort(
@@ -118,24 +98,13 @@ function rememberAnalyticsListings(listings: Listing[]) {
   }
 }
 
-function shouldThrowProviderUnavailable(
-  providers: Array<{ status: "success" | "failure" }>,
-  listings: Listing[],
-) {
-  return (
-    listings.length === 0 &&
-    providers.length > 0 &&
-    providers.every((provider) => provider.status === "failure")
-  );
-}
-
 export async function searchListings(
   query: SearchQuery,
   runtime: ProviderRuntime,
 ): Promise<SearchResponse> {
   const execution = await runProviderSearch(query, runtime);
 
-  if (shouldThrowProviderUnavailable(execution.providers, execution.listings)) {
+  if (providerSearchUnavailable(execution)) {
     throw new ApiError(
       502,
       "search_unavailable",
@@ -144,14 +113,14 @@ export async function searchListings(
   }
 
   const providerListings = execution.listings.map(attachRiskSignal);
-  const displayListings = await applyDisplayCurrency(providerListings, query.currency);
+  const displayListings = await applyDisplayCurrency(providerListings, query.currency || "USD");
   const responseListings =
     query.sort === "recommended"
       ? getMlRecommendationRuntime().rank({
           listings: displayListings,
           userId: "anonymous-search",
         }).listings
-      : sortListingsForSearch(displayListings, query.sort);
+      : sortListingsForSearch(displayListings, query.sort, query.currency || "USD");
 
   if (resolvePersistenceDriver() !== "postgres") {
     rememberListings(providerListings);

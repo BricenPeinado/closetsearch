@@ -182,6 +182,78 @@ describe("PostgreSQL observed analytics", () => {
     );
   });
 
+  it("keeps different color and material variants out of sold comparisons", async () => {
+    const harness = await createPostgresTestHarness();
+    harnesses.push(harness);
+    const recent = new Date(Date.now() - 60_000);
+    const service = new PostgresObservedAnalyticsService(harness.dataPlane);
+    const insert = async (id: string, color: string, material: string) => {
+      const active = id === "candidate";
+      await harness.dataPlane.listings.upsertObservation({
+        ...observation(id, {
+          brand: "Maison Margiela",
+          category: "footwear",
+          marketStatus: active ? "active" : "sold",
+          priceMinor: active ? 20_000n : 40_000n,
+        }),
+        title: "Maison Margiela Tabi boots",
+        idempotencyKey: [id, color, material].join(":"),
+        fetchedAt: recent,
+        observedAt: recent,
+        size: "42",
+        color,
+        material,
+      });
+    };
+    await insert("candidate", "Black", "Leather");
+    for (let i = 0; i < 3; i++) await insert("sale-" + i, "black", "leather");
+    await insert("other-color", "White", "Leather");
+    await insert("other-material", "Black", "Suede");
+    expect((await service.getUnderpricedSignals()).signals).toEqual([]);
+    await insert("fourth", "Black", "Leather");
+    expect((await service.getUnderpricedSignals()).signals).toMatchObject([
+      {
+        basis: "confirmed_sold",
+        comparableCount: 4,
+        currentPrice: 200,
+        observedMedianPrice: 400,
+        evidence: [
+          { position: "low", listingId: "fixture-provider:fourth", price: 400 },
+          { position: "middle", listingId: "fixture-provider:sale-0", price: 400 },
+          { position: "middle", listingId: "fixture-provider:sale-1", price: 400 },
+          { position: "high", listingId: "fixture-provider:sale-2", price: 400 },
+        ],
+      },
+    ]);
+    // A same-price metadata correction must change eligibility without a new sale.
+    await insert("fourth", "White", "Suede");
+    expect((await service.getUnderpricedSignals()).signals).toEqual([]);
+    const snapshots = await service.listLatestSnapshots();
+    expect(snapshots.find((row) => row.sourceListingId === "fourth")).toMatchObject({
+      color: "White",
+      material: "Suede",
+    });
+  });
+
+  it("respects an expired ask before a worker changes availability and keeps recent sold evidence", async () => {
+    const harness = await createPostgresTestHarness();
+    harnesses.push(harness);
+    const seen = new Date(Date.now() - 120_000);
+    for (const id of ["expired", "current", "confirmed"]) {
+      const marketStatus = id === "confirmed" ? "sold" : "active";
+      await harness.dataPlane.listings.upsertObservation({
+        ...observation(id, { marketStatus, priceMinor: 15_000n }),
+        observedAt: seen,
+        fetchedAt: seen,
+        staleAfter: new Date(Date.now() + (id === "current" ? 300_000 : -60_000)),
+      });
+    }
+    const rows = await new PostgresObservedAnalyticsService(
+      harness.dataPlane,
+    ).listLatestSnapshots();
+    expect(rows.map((row) => row.sourceListingId).sort()).toEqual(["confirmed", "current"]);
+  });
+
   it("excludes listings whose current lifecycle is stale", async () => {
     const harness = await createPostgresTestHarness();
     harnesses.push(harness);

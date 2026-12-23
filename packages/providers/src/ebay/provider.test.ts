@@ -106,6 +106,8 @@ describe("createEbayProvider", () => {
       },
       category: "Coats, Jackets & Vests",
       size: "L",
+      color: "Indigo",
+      material: "Cotton",
       condition: "excellent",
       listingType: "buy_now",
       lifecycle: {
@@ -232,6 +234,7 @@ describe("createEbayProvider", () => {
       .mockResolvedValueOnce(jsonResponse(200, tokenResponse))
       .mockResolvedValueOnce(jsonResponse(200, ebayMalformedSearchFixture));
     const provider = createEbayProvider({
+      nowImpl: () => Date.parse("2026-07-24T12:00:00Z"),
       clientId: "fixture-client",
       clientSecret: "fixture-secret",
       fetchImpl,

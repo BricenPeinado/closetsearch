@@ -9,6 +9,7 @@ import {
 } from "./fixtures";
 import type { ProviderHttpMetric } from "../http/resilient-http";
 import { createGrailedProvider } from "./provider";
+import { normalizeGrailedAlgoliaHit } from "./algolia";
 
 function createTextResponse(status: number, body: string, headers: Record<string, string> = {}) {
   return {
@@ -28,6 +29,33 @@ function createJsonResponse(status: number, body: unknown, headers: Record<strin
 }
 
 describe("createGrailedProvider", () => {
+  it.each([undefined, null, "invalid", 0, -5, 1.5])(
+    "keeps an unconfirmed sold hit out of sales evidence (%s)",
+    (soldAmount) => {
+      const listing = normalizeGrailedAlgoliaHit(
+        {
+          ...grailedAlgoliaSoldResponseFixture.hits[0],
+          sold_price_in_cents: soldAmount,
+        },
+        {
+          baseUrl: "https://www.grailed.com",
+          fetchedAt: "2026-12-20T00:00:00Z",
+          marketScope: "sold",
+        },
+      );
+      expect(listing).toMatchObject({
+        price: { amountMinor: 32500 },
+        market: { status: "sold", isExcludedFromAnalytics: true },
+        analyticsEligibility: {
+          eligible: false,
+          exclusionReasons: expect.arrayContaining(["unconfirmed_sold_price"]),
+        },
+      });
+      expect(listing?.market?.soldPrice).toBeUndefined();
+      expect(listing?.market?.askingPrice).toBeUndefined();
+    },
+  );
+
   it("rejects non-canonical authorized-live origins before networking", () => {
     const fetchImpl = vi.fn();
 

@@ -20,12 +20,14 @@ export interface RawMockListing {
   imageHref: string;
   listingHref: string;
   amount: number;
+  shippingAmount?: number;
   currencyCode: string;
   department: string;
   taggedSize?: string;
   wear: ListingCondition;
   purchaseFormat: ListingType;
   indexedAt: string;
+  description?: string;
 }
 
 const rawMockListings: RawMockListing[] = [
@@ -125,6 +127,37 @@ const rawMockListings: RawMockListing[] = [
     purchaseFormat: "buy_now",
     indexedAt: "2026-05-04T08:05:00.000Z",
   },
+  ...(
+    [
+      ["001", "Alaska Snow Boots", "42", 420, "excellent", 12],
+      ["002", "Alaska Boots", "42", 345, "good", 0],
+      ["003", "Alaska Snow Boots", "41", 310, "fair", 48],
+      ["004", "Alaska High Snow Boots", "42", 525, "excellent"],
+    ] as const
+  ).map(([id, model, size, amount, wear, shippingAmount]): RawMockListing => ({
+    id: "mock-boot-" + id,
+    headline: "Balenciaga " + model + " Black EU " + size,
+    description:
+      "Sample listing for comparison. Black " +
+      model.toLowerCase() +
+      ", tagged EU " +
+      size +
+      ". Condition reported as " +
+      wear +
+      ".",
+    designer: "Balenciaga",
+    designerSlug: "balenciaga",
+    imageHref: "https://mock.closetsearch.dev/images/alaska-" + id + ".jpg",
+    listingHref: "https://mock.closetsearch.dev/listings/mock-boot-" + id,
+    amount,
+    shippingAmount,
+    currencyCode: "USD",
+    department: "footwear",
+    taggedSize: size,
+    wear,
+    purchaseFormat: "buy_now",
+    indexedAt: "2026-04-28T09:0" + (5 - Number(id)) + ":00.000Z",
+  })),
 ];
 
 function normalizeBrand(raw: RawMockListing) {
@@ -133,6 +166,10 @@ function normalizeBrand(raw: RawMockListing) {
 
 export function normalizeMockListing(raw: RawMockListing): Listing {
   const price = createMoneyFromMajor(raw.amount, raw.currencyCode);
+  const shipping =
+    raw.shippingAmount === undefined
+      ? undefined
+      : createMoneyFromMajor(raw.shippingAmount, raw.currencyCode);
 
   if (!price) {
     throw new Error("Mock fixture contains invalid money.");
@@ -150,6 +187,7 @@ export function normalizeMockListing(raw: RawMockListing): Listing {
     },
     sourceUrl: raw.listingHref,
     title: raw.headline,
+    description: raw.description,
     brand: normalizeBrand(raw),
     imageUrl: raw.imageHref,
     images: [
@@ -162,7 +200,11 @@ export function normalizeMockListing(raw: RawMockListing): Listing {
     price,
     pricing: {
       original: price,
+      shipping,
     },
+    shipping: shipping
+      ? { available: true, cost: shipping, isFree: shipping.amount === 0, destinationCountry: "US" }
+      : undefined,
     category: raw.department,
     size: raw.taggedSize,
     condition: raw.wear,

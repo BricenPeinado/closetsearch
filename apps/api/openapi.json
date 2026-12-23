@@ -723,6 +723,7 @@
           {
             "name": "q",
             "in": "query",
+            "description": "A whole registered designer name, slug or alias scopes results to that label unless a different brand filter is supplied. Longer item queries stay free text. The response echoes the original query.",
             "schema": {
               "type": "string"
             }
@@ -746,7 +747,7 @@
           {
             "name": "brands",
             "in": "query",
-            "description": "Comma-separated canonical brand slugs.",
+            "description": "Comma-separated brand slugs, registered designer names or aliases. For one registered label, eBay and Grailed use text search with local brand verification. Filtered marketplace totals are omitted.",
             "schema": {
               "type": "string"
             }
@@ -802,6 +803,7 @@
           {
             "name": "currency",
             "in": "query",
+            "description": "Display currency and currency for any price filters. Defaults to USD for display. When sorting by price, offers without a conversion follow comparable offers in separate original currency groups.",
             "schema": {
               "type": "string",
               "minLength": 3,
@@ -954,8 +956,8 @@
     "/analytics/overview": {
       "get": {
         "operationId": "getAnalyticsOverview",
-        "summary": "Get premium observed-market analytics overview",
-        "description": "Returns HTTP 200 with `locked: true` when no active persisted entitlement is available.",
+        "summary": "Get market research for a signed-in account",
+        "description": "Free during beta. Signed-out requests return HTTP 200 with `locked: true`.",
         "tags": ["Analytics"],
         "security": [
           {
@@ -976,8 +978,8 @@
     "/analytics/market-insights": {
       "get": {
         "operationId": "getMarketInsights",
-        "summary": "Get premium observed comparable ranges",
-        "description": "Returns HTTP 200 with `locked: true` when no active persisted entitlement is available. Sold observations are preferred when available; asking-price fallback remains labeled.",
+        "summary": "Get observed comparable ranges",
+        "description": "Free for signed-in accounts during beta. Sold observations are preferred when available. Asking prices are labeled separately.",
         "tags": ["Analytics"],
         "security": [
           {
@@ -998,8 +1000,8 @@
     "/analytics/underpriced": {
       "get": {
         "operationId": "getObservedPriceSignals",
-        "summary": "Get premium observed asking-price signals",
-        "description": "Returns HTTP 200 with `locked: true` when unavailable. These are observed asking-price comparisons, not profit or investment claims.",
+        "summary": "Get potential deals for a signed-in account",
+        "description": "Free for signed-in accounts during beta. Each comparison uses confirmed sales or other asks. Evidence lists the lowest, middle and highest observations from that group, excluding the candidate. The sample size includes all qualifying peers. No resale price is guaranteed.",
         "tags": ["Analytics"],
         "security": [
           {
@@ -2914,7 +2916,8 @@
             "minimum": 1
           },
           "hasMore": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "More provider pages remain. A bounded scan can return no new listings with hasMore true. Use nextCursor to resume on request and pause automatic scrolling until then."
           },
           "nextPage": {
             "type": "integer",
@@ -5338,7 +5341,7 @@
         }
       },
       "Analytics": {
-        "description": "Locked entitlement response or an observed-data analytics payload.",
+        "description": "A sign-in prompt or free beta market research with labeled price evidence.",
         "headers": {
           "X-Request-ID": {
             "$ref": "#/components/headers/RequestId"
@@ -5359,6 +5362,47 @@
                 "premiumAccess": {
                   "type": "object",
                   "additionalProperties": true
+                },
+                "signals": {
+                  "type": "array",
+                  "maxItems": 12,
+                  "items": {
+                    "type": "object",
+                    "required": ["basis", "comparableCount", "observedCurrency", "evidence"],
+                    "properties": {
+                      "basis": { "type": "string", "enum": ["confirmed_sold", "observed_asking"] },
+                      "comparableCount": { "type": "integer", "minimum": 4 },
+                      "observedCurrency": { "type": "string" },
+                      "evidence": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 4,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "listingId",
+                            "listingTitle",
+                            "source",
+                            "price",
+                            "observedAt",
+                            "position"
+                          ],
+                          "properties": {
+                            "listingId": { "type": "string" },
+                            "listingTitle": { "type": "string" },
+                            "source": { "type": "string" },
+                            "price": {
+                              "type": "number",
+                              "description": "Observed price in observedCurrency."
+                            },
+                            "observedAt": { "type": "string", "format": "date-time" },
+                            "position": { "type": "string", "enum": ["low", "middle", "high"] }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               },
               "additionalProperties": true

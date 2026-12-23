@@ -15,7 +15,7 @@ describe("AppLayout", () => {
     { path: "/suggested", title: "Suggested Pieces" },
     { path: "/search", title: "Search" },
     { path: "/recent-searches", title: "Recent Searches" },
-    { path: "/analytics", title: "Premium Analytics" },
+    { path: "/analytics", title: "Market research" },
     { path: "/alerts", title: "Alerts" },
     { path: "/beta", title: "Beta Information" },
     { path: "/profile", title: "Profile" },

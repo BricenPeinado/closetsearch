@@ -1,4 +1,9 @@
 import type { IncomingMessage } from "node:http";
+import {
+  getAnalyticsOverview,
+  getMarketInsights,
+  getUnderpricedListingSignals,
+} from "../services/analyticsService.js";
 import type { PremiumAccess } from "@closetsearch/shared";
 import { getOptionalAuthContext } from "../auth/auth-context.js";
 import { resolvePersistenceDriver } from "../db/persistence-driver.js";
@@ -13,20 +18,9 @@ const analyticsPaths = new Set([
   "/analytics/underpriced",
 ]);
 
-function lockedResult(userId?: string): RouteResult {
+function lockedResult(): RouteResult {
   return {
-    body: {
-      locked: true,
-      message:
-        "Observed market analytics require an active persisted entitlement. Access is never inferred from a username.",
-      premiumAccess: userId
-        ? {
-            isPremium: false,
-            planName: "Free",
-            userId,
-          }
-        : undefined,
-    },
+    body: { locked: true, message: "Sign in to see price research and potential deals for free." },
     kind: "json",
     statusCode: 200,
   };
@@ -60,11 +54,15 @@ export async function handleAnalyticsRoute(
 
   const premiumAccess = await resolvePremiumAccess(user.id);
 
-  if (!premiumAccess.isPremium) {
-    return lockedResult(user.id);
-  }
-
-  const analytics = new PostgresObservedAnalyticsService(await getPostgresDataPlane());
+  // Free beta access never changes the account's paid entitlement.
+  const analytics =
+    resolvePersistenceDriver() === "postgres"
+      ? new PostgresObservedAnalyticsService(await getPostgresDataPlane())
+      : {
+          getOverview: getAnalyticsOverview,
+          getMarketInsights,
+          getUnderpricedSignals: () => ({ signals: getUnderpricedListingSignals() }),
+        };
 
   if (requestUrl.pathname === "/analytics/overview") {
     return {

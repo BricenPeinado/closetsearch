@@ -322,18 +322,16 @@ export function normalizeGrailedAlgoliaHit(
     firstString(designer?.name, firstDesigner?.name, hit.brand_name, hit.brand) ?? "Unknown Brand";
   const providerBrandSlug = firstString(designer?.slug, firstDesigner?.slug, hit.brand_slug);
   const marketStatus = options.marketScope ?? "active";
+  const sale = marketStatus === "sold" ? asNumber(hit.sold_price_in_cents) : undefined;
+  const soldMinor = sale !== undefined && Number.isSafeInteger(sale) && sale > 0 ? sale : undefined;
   const priceInCents =
-    marketStatus === "sold"
-      ? firstNumber(
-          hit.sold_price_in_cents,
-          hit.price_in_cents,
-          hit.priceInCents,
-          asRecord(hit.price)?.amount,
-        )
-      : firstNumber(hit.price_in_cents, hit.priceInCents, asRecord(hit.price)?.amount);
+    soldMinor ?? firstNumber(hit.price_in_cents, hit.priceInCents, asRecord(hit.price)?.amount);
   const currency = firstString(hit.currency, asRecord(hit.price)?.currency);
   const seller = normalizeSeller(hit);
   const trustTier = seller?.trustTier ?? "unknown";
+  const exclusions: string[] = [];
+  if (trustTier === "unverified") exclusions.push("seller_metadata_below_provider_confidence_gate");
+  if (marketStatus === "sold" && soldMinor === undefined) exclusions.push("unconfirmed_sold_price");
   const tags = asStringArray(hit.tags) ?? asStringArray(hit.metadata_tags);
   const priceDropsCount = firstNumber(hit.price_drops_count, hit.priceDropsCount);
   const price =
@@ -399,9 +397,8 @@ export function normalizeGrailedAlgoliaHit(
     listingType: normalizeListingType(hit.listing_type ?? hit.sale_type),
     fetchedAt: options.fetchedAt,
     analyticsEligibility: {
-      eligible: trustTier !== "unverified",
-      exclusionReasons:
-        trustTier === "unverified" ? ["seller_metadata_below_provider_confidence_gate"] : undefined,
+      eligible: !exclusions.length,
+      exclusionReasons: exclusions.length ? exclusions : undefined,
     },
     attribution: {
       destinationUrl: sourceUrl,
@@ -418,7 +415,7 @@ export function normalizeGrailedAlgoliaHit(
       lastSeenAt: options.fetchedAt,
       listedAt,
       observedAt: options.fetchedAt,
-      soldAt: marketStatus === "sold" ? sourceUpdatedAt : undefined,
+      soldAt: marketStatus === "sold" ? firstString(hit.sold_at) : undefined,
       sourceUpdatedAt,
       status: marketStatus,
     },
@@ -426,10 +423,10 @@ export function normalizeGrailedAlgoliaHit(
     market: {
       status: marketStatus,
       askingPrice: marketStatus === "active" ? price : undefined,
-      soldPrice: marketStatus === "sold" ? price : undefined,
+      soldPrice: soldMinor !== undefined ? price : undefined,
       tags,
       priceDropsCount,
-      isExcludedFromAnalytics: trustTier === "unverified",
+      isExcludedFromAnalytics: exclusions.length > 0,
     },
   };
 }

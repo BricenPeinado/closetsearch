@@ -39,6 +39,8 @@ export const ebayBrowseSearchFixture = {
       localizedAspects: [
         { name: "Brand", value: "Kapital" },
         { name: "Size", value: "L" },
+        { name: "Color", value: "Indigo" },
+        { name: "Material", value: "Cotton" },
       ],
       seller: {
         username: "fixture-archivist",

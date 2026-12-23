@@ -96,8 +96,12 @@ async function requestJson<T>(
   return (await response.json()) as T;
 }
 
-export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return requestJson<T>(path, { signal });
+export async function fetchJson<T>(
+  path: string,
+  signal?: AbortSignal,
+  cache?: RequestCache,
+): Promise<T> {
+  return requestJson<T>(path, { signal, cache });
 }
 
 export async function sendJson<T>(
