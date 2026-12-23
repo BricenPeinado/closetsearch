@@ -5,6 +5,15 @@ dated, and easy to revisit. Earlier entries preserve the state and rationale at
 the time they were accepted; later decisions supersede production behavior where
 they conflict with preview-era wording.
 
+## 2026-12-23 · Guest search history on shared browsers
+
+Only an explicit guest response from the initial session check enables
+browser history for recent searches. Results may load before identity is
+known. Record a query only after its own results succeed for that session.
+An expired account or a failed check pauses history until login or reload.
+Keep existing guest entries intact. This controls the app's recent searches,
+not URLs retained by the browser itself.
+
 ## 2026-12-23 · Reusable account filters
 
 Store new presets as keyword-free saved searches. Both database drivers

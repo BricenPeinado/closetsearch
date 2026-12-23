@@ -35,7 +35,20 @@ describe("user-session", () => {
     await expect(loadUserSession()).resolves.toEqual(session);
   });
 
-  it("returns null when /auth/me responds with an auth-required error", async () => {
+  it("returns null only for a confirmed guest", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue({ error: "unauthenticated" }),
+        ok: false,
+        status: 401,
+      }),
+    );
+
+    await expect(loadUserSession()).resolves.toBeNull();
+  });
+
+  it("distinguishes expired accounts from guests", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -48,7 +61,7 @@ describe("user-session", () => {
       }),
     );
 
-    await expect(loadUserSession()).resolves.toBeNull();
+    await expect(loadUserSession()).rejects.toMatchObject({ code: "session_expired" });
   });
 
   it("maps structured auth errors into user-facing messages", () => {

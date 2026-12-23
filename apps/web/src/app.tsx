@@ -201,6 +201,7 @@ function useMarketplaceOptions() {
 }
 
 interface SearchRequestState {
+  resultsKey?: string;
   errorMessage?: string;
   isLoadingMore: boolean;
   loadMoreErrorMessage?: string;
@@ -2306,9 +2307,11 @@ function SearchResults({
 }
 
 function SearchRoutePage({
+  allowGuestHistory,
   onAuthFailure,
   session,
 }: {
+  allowGuestHistory: boolean;
   onAuthFailure: () => void;
   session: AuthResponse | null;
 }) {
@@ -2329,6 +2332,7 @@ function SearchRoutePage({
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | undefined>();
   const [savingAction, setSavingAction] = useState<"search" | "filters" | "watchlist" | null>(null);
   const pendingPage = useRef<AbortController | null>(null);
+  const recordedSearch = useRef<string | null>(null);
   const [state, setState] = useState<SearchRequestState>({
     isLoadingMore: false,
     status: hasActiveSearch ? "loading" : "idle",
@@ -2353,7 +2357,7 @@ function SearchRoutePage({
     };
     const cached = fromHistory && reloadCount === 0 ? previousResults(resultsKey) : undefined;
     if (cached) {
-      setState({ isLoadingMore: false, response: cached, status: "success" });
+      setState({ isLoadingMore: false, response: cached, resultsKey, status: "success" });
       return cleanup;
     }
     const requestParams = createSearchParams(values);
@@ -2368,6 +2372,7 @@ function SearchRoutePage({
         setState({
           isLoadingMore: false,
           response,
+          resultsKey,
           status: "success",
         });
       })
@@ -2388,6 +2393,9 @@ function SearchRoutePage({
 
   useEffect(() => {
     if (
+      (!session?.userId && !allowGuestHistory) ||
+      state.resultsKey !== resultsKey ||
+      recordedSearch.current === resultsKey ||
       state.status !== "success" ||
       state.isLoadingMore ||
       query.length === 0 ||
@@ -2402,6 +2410,7 @@ function SearchRoutePage({
       return;
     }
 
+    recordedSearch.current = resultsKey;
     if (!session?.userId) {
       saveRecentSearch(values);
       return;
@@ -2414,18 +2423,17 @@ function SearchRoutePage({
     }).catch((error: unknown) => {
       if (isAuthRequiredError(error)) {
         onAuthFailure();
-        saveRecentSearch(values);
       }
-
-      return undefined;
     });
   }, [
+    allowGuestHistory,
     onAuthFailure,
     query,
-    searchKey,
+    resultsKey,
     session?.userId,
     state.isLoadingMore,
     state.response?.pagination.page,
+    state.resultsKey,
     state.status,
   ]);
 
@@ -2493,6 +2501,7 @@ function SearchRoutePage({
           isLoadingMore: false,
           loadMoreErrorMessage: undefined,
           response: merged,
+          resultsKey,
           status: "success",
         });
       })
@@ -2777,9 +2786,6 @@ function RecentSearchesRoutePage({
 
         if (isAuthRequiredError(error)) {
           onAuthFailure();
-          setEntries(loadRecentSearches());
-          setErrorMessage(undefined);
-          setStatus("success");
           return;
         }
 
@@ -2811,9 +2817,6 @@ function RecentSearchesRoutePage({
       .catch((error: unknown) => {
         if (isAuthRequiredError(error)) {
           onAuthFailure();
-          setEntries(loadRecentSearches());
-          setErrorMessage(undefined);
-          setStatus("success");
           return;
         }
 
@@ -2856,7 +2859,11 @@ function RecentSearchesRoutePage({
             <div className="section-heading section-heading--split">
               <div>
                 <h2>{entries.length} recent searches</h2>
-                <p>Jump back into a recent query without rebuilding your filters.</p>
+                <p>
+                  {session
+                    ? "These searches are saved to your account."
+                    : "Anyone using this browser can see these guest searches."}
+                </p>
               </div>
               <button className="secondary-button" onClick={handleClear} type="button">
                 Clear history
@@ -5257,6 +5264,8 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [session, setSession] = useState<AuthResponse | null>(null);
   const [isSessionLoading, setIsSessionLoading] = useState(() => typeof window !== "undefined");
+  const [allowGuestHistory, setAllowGuestHistory] = useState(false);
+  const initialSession = useRef<AbortController | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | undefined>();
 
   useEffect(() => {
@@ -5266,13 +5275,20 @@ export function AppLayout() {
 
     const controller = new AbortController();
 
+    initialSession.current = controller;
     void loadUserSession(controller.signal)
       .then((nextSession) => {
+        if (controller.signal.aborted) return;
+        setAllowGuestHistory(nextSession === null);
         setSession(nextSession);
         setIsSessionLoading(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!controller.signal.aborted) {
+          if (isAuthRequiredError(error)) {
+            handleSessionExpired();
+            return;
+          }
           setSession(null);
           setIsSessionLoading(false);
         }
@@ -5284,12 +5300,15 @@ export function AppLayout() {
   }, []);
 
   function handleSessionChange(nextSession: AuthResponse) {
+    initialSession.current?.abort();
+    setAllowGuestHistory(false);
     setSession(nextSession);
     setIsSessionLoading(false);
     setSessionNotice(undefined);
   }
 
   function handleSessionExpired() {
+    setAllowGuestHistory(false);
     setSession(null);
     setIsSessionLoading(false);
     setSessionNotice(
@@ -5422,12 +5441,31 @@ export function AppLayout() {
             path="/suggested"
           />
           <Route
-            element={<SearchRoutePage onAuthFailure={handleSessionExpired} session={session} />}
+            element={
+              <SearchRoutePage
+                allowGuestHistory={allowGuestHistory}
+                onAuthFailure={handleSessionExpired}
+                session={session}
+              />
+            }
             path="/search"
           />
           <Route
             element={
-              <RecentSearchesRoutePage onAuthFailure={handleSessionExpired} session={session} />
+              isSessionLoading ? (
+                <StateCard body="Checking your session." title="Fetching history" />
+              ) : session || allowGuestHistory ? (
+                <RecentSearchesRoutePage
+                  key={session?.userId ?? "guest"}
+                  onAuthFailure={handleSessionExpired}
+                  session={session}
+                />
+              ) : (
+                <StateCard
+                  body="Reload to check your session or log in to see your account searches."
+                  title="Recent searches paused"
+                />
+              )
             }
             path="/recent-searches"
           />

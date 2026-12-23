@@ -36,6 +36,61 @@ test.beforeEach(async ({ context }) => {
   await context.route("https://**", (route) => route.abort("blockedbyclient"));
 });
 
+test("a slow or expired session never copies account searches into guest history", async ({
+  page,
+}) => {
+  const guestHistory = () =>
+    page.evaluate(() => localStorage.getItem("closetsearch.recent-searches"));
+  await page.goto("/search?q=jacket&source=mock");
+  await expect.poll(guestHistory).toContain("jacket");
+  const original = await guestHistory();
+
+  let releaseSession!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    releaseSession = resolve;
+  });
+  await page.route(`${apiUrl}/auth/me`, async (route) => {
+    await ready;
+    await route.fulfill({
+      json: {
+        userId: "fixture-user",
+        user: {
+          id: "fixture-user",
+          username: "fixture",
+          currencyPreference: "USD",
+          onboardingPreferences: { favoriteBrands: [], categories: [], priceRange: "" },
+          createdAt: "2026-12-23T00:00:00Z",
+        },
+      },
+    });
+  });
+  await page.route(`${apiUrl}/me/likes`, (route) =>
+    route.fulfill({ json: { likes: [], likedListings: [] } }),
+  );
+  await page.route(`${apiUrl}/recent-searches`, (route) =>
+    route.fulfill({ status: 401, json: { error: "session_expired" } }),
+  );
+
+  await page.goto("/search?q=Balenciaga");
+  const boots = page.getByRole("heading", { name: "Balenciaga Alaska Snow Boots Black EU 42" });
+  await expect(boots).toBeVisible();
+  await expect(page.getByText("Loading session...")).toBeVisible();
+  expect(await guestHistory()).toBe(original);
+  releaseSession();
+  await expect(page.getByRole("link", { name: "Log in again" })).toBeVisible();
+  await expect(boots).toBeVisible();
+  expect(await guestHistory()).toBe(original);
+  await page.getByRole("link", { name: "Recent searches" }).click();
+  await expect(page.getByText("Recent searches paused")).toBeVisible();
+  await expect(page.locator(".recent-search-card")).toHaveCount(0);
+
+  await page.route(`${apiUrl}/auth/me`, (route) => route.abort("failed"));
+  await page.goto("/search?q=Balenciaga");
+  await expect(boots).toBeVisible();
+  await expect(page.getByText("Loading session...")).toHaveCount(0);
+  expect(await guestHistory()).toBe(original);
+});
+
 test("saved search, suggested pieces, and like suppression work as one signed-in journey", async ({
   page,
 }, testInfo) => {
