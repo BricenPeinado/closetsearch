@@ -70,6 +70,38 @@ test("saved search, suggested pieces, and like suppression work as one signed-in
   await expect(unlikeButton).toBeVisible();
   await unlikeButton.click();
   await expect(page.getByRole("button", { name: "Save to likes" }).first()).toBeVisible();
+
+  const filters = {
+    brands: "Balenciaga",
+    categories: "shoes",
+    sizes: "42",
+    conditions: "good",
+    currency: "USD",
+    marketScope: "active",
+    source: "mock",
+    listingType: "buy_now",
+    minPrice: "12.5",
+    maxPrice: "480",
+    sort: "price_asc",
+  };
+  await page.goto("/search?q=boots&" + new URLSearchParams(filters).toString());
+  await page.getByRole("button", { name: "Save filters", exact: true }).click();
+  await expect(page.getByText("Saved this filter preset to your profile.")).toBeVisible();
+  await page.goto("/profile");
+  const preset = page.locator("article.recent-search-card").filter({
+    has: page.getByRole("heading", { name: "Balenciaga preset", exact: true }),
+  });
+  await expect(preset).toContainText("Size 42");
+  await expect(preset).toContainText("USD 12.5 to 480");
+  await preset.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/\/search\?/);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(filters);
+  await page.goto("/profile");
+  await preset.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText('Deleted saved filter "Balenciaga preset".')).toBeVisible();
+  await page.reload();
+  await expect(savedSearch).toBeVisible();
+  await expect(preset).toHaveCount(0);
 });
 
 test("login, logout, and one-time password reset actions preserve session safety", async ({

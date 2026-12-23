@@ -22,6 +22,7 @@
 - [x] Jump between a listing and its comparison without losing filters or adding navigation history
 - [x] Make market research free to accounts and separate sold and asking evidence
 - [x] Save or remove a piece directly from its detail page and return there after login
+- [x] Save all active filters without keywords and reapply them from the profile
 - [x] Evaluate the 15% cutoff using exact minor units, including half-unit medians
 - [x] Link the observations behind each deal's median and range, with source and time
 - [x] Keep sold status separate from a confirmed sale amount across marketplace adapters, ingestion and listing detail

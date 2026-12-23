@@ -77,6 +77,7 @@ import {
   clearRecentSearches,
   createRecentSearchEntry,
   createDefaultSearchFormValues,
+  createSavedFilterPreset,
   createSearchParams,
   describeSearch,
   hasActiveSearchValues,
@@ -635,26 +636,8 @@ function buildSavedSearchLabel(values: SearchFormValues) {
   return values.query.trim() || "Saved search";
 }
 
-function buildSavedFilterLabel(values: SearchFormValues) {
-  const query = values.query.trim();
-
-  if (query.length > 0) {
-    return `${query} preset`;
-  }
-
-  if (values.source.trim().length > 0) {
-    return `${values.source.trim()} preset`;
-  }
-
-  if (values.listingType === "auction") {
-    return "Auction preset";
-  }
-
-  if (values.listingType === "buy_now") {
-    return "Fixed price preset";
-  }
-
-  return "Saved filter";
+function hasSavedKeywords(search: SavedSearch) {
+  return Boolean(new URLSearchParams(search.params).get("q")?.trim());
 }
 
 function createSavedFilterValues(savedFilter: SavedFilter): SearchFormValues {
@@ -2338,6 +2321,7 @@ function SearchRoutePage({
   const resultsKey = JSON.stringify([routeKey, session?.userId, searchKey]);
   const values = parseSearchFormValues(searchParams);
   const hasActiveSearch = hasActiveSearchValues(values);
+  const preset = createSavedFilterPreset(values);
   const query = values.query;
   const [reloadCount, setReloadCount] = useState(0);
   const marketplaceOptions = useMarketplaceOptions();
@@ -2536,7 +2520,7 @@ function SearchRoutePage({
   }
 
   async function handleSaveSearch() {
-    if (!hasActiveSearch) {
+    if (!values.query.trim()) {
       return;
     }
 
@@ -2578,7 +2562,7 @@ function SearchRoutePage({
   }
 
   async function handleSaveFilters() {
-    if (!hasActiveSearch) {
+    if (!preset) {
       return;
     }
 
@@ -2593,22 +2577,7 @@ function SearchRoutePage({
     setSaveErrorMessage(undefined);
 
     try {
-      await sendJson<SavedFiltersResponse>("/me/saved-filters", "POST", {
-        brand: values.brand?.trim() || undefined,
-        category: values.category?.trim() || undefined,
-        condition: values.condition || undefined,
-        currency: values.currency?.trim() || undefined,
-        label: buildSavedFilterLabel(values),
-        marketStatus: values.marketStatus || undefined,
-        params: createSearchParams(values).toString(),
-        queryText: values.query.trim() || undefined,
-        size: values.size?.trim() || undefined,
-        source: values.source.trim() || undefined,
-        listingType: values.listingType || undefined,
-        minPrice: values.minPrice ? Number(values.minPrice) : undefined,
-        maxPrice: values.maxPrice ? Number(values.maxPrice) : undefined,
-        sortMode: values.sort,
-      });
+      await sendJson<SavedSearchesResponse>("/me/saved-searches", "POST", preset);
       void recordEngagementEvent({
         eventType: "saved_filter",
         properties: {
@@ -2679,22 +2648,26 @@ function SearchRoutePage({
       <div className="inline-actions">
         {session ? (
           <>
-            <button
-              className="secondary-button"
-              disabled={savingAction !== null}
-              onClick={handleSaveSearch}
-              type="button"
-            >
-              {savingAction === "search" ? "Saving search..." : "Save search"}
-            </button>
-            <button
-              className="secondary-button"
-              disabled={savingAction !== null}
-              onClick={handleSaveFilters}
-              type="button"
-            >
-              {savingAction === "filters" ? "Saving filters..." : "Save filters"}
-            </button>
+            {values.query.trim() ? (
+              <button
+                className="secondary-button"
+                disabled={savingAction !== null}
+                onClick={handleSaveSearch}
+                type="button"
+              >
+                {savingAction === "search" ? "Saving search..." : "Save search"}
+              </button>
+            ) : null}
+            {preset ? (
+              <button
+                className="secondary-button"
+                disabled={savingAction !== null}
+                onClick={handleSaveFilters}
+                type="button"
+              >
+                {savingAction === "filters" ? "Saving filters..." : "Save filters"}
+              </button>
+            ) : null}
             <button
               className="secondary-button"
               disabled={savingAction !== null}
@@ -2715,6 +2688,11 @@ function SearchRoutePage({
           </>
         )}
       </div>
+      {session && preset && values.query.trim() ? (
+        <p className="page-description">
+          Save search keeps your keywords and filters. Save filters leaves out the keywords.
+        </p>
+      ) : null}
       <p className="page-description">
         Watchlists save what you want to track. In-app matches require the production PostgreSQL
         worker.
@@ -3585,13 +3563,14 @@ function ProfileRoutePage({
   }
 
   function handleRunSavedSearch(params: string) {
+    const nextValues = parseSearchFormValues(new URLSearchParams(params));
     recordSearchInteraction(
-      parseSearchFormValues(new URLSearchParams(params)),
-      "profile_saved_search",
+      nextValues,
+      nextValues.query ? "profile_saved_search" : "profile_saved_filter",
     );
 
     startTransition(() => {
-      navigate(params ? "/search?" + params : "/search");
+      navigate(buildSearchPath(nextValues));
     });
   }
 
@@ -3622,7 +3601,8 @@ function ProfileRoutePage({
         ...currentState,
         savedSearches: currentState.savedSearches.filter((entry) => entry.id !== savedSearch.id),
       }));
-      setCollectionsFeedback(`Deleted saved search "${savedSearch.label}".`);
+      const kind = hasSavedKeywords(savedSearch) ? "search" : "filter";
+      setCollectionsFeedback(`Deleted saved ${kind} "${savedSearch.label}".`);
     } catch (error: unknown) {
       if (isAuthRequiredError(error)) {
         onAuthFailure();
@@ -3902,6 +3882,39 @@ function ProfileRoutePage({
     }
   }
 
+  const savedSearches: SavedSearch[] = [];
+  const presets: SavedSearch[] = [];
+  for (const entry of collectionsState.savedSearches) {
+    (hasSavedKeywords(entry) ? savedSearches : presets).push(entry);
+  }
+  const filterCount = presets.length + collectionsState.savedFilters.length;
+
+  function renderSavedSearch(savedSearch: SavedSearch) {
+    return (
+      <article key={savedSearch.id} className="recent-search-card">
+        <h2>{savedSearch.label}</h2>
+        <p>{savedSearch.description}</p>
+        <span>{formatRecentSearchDate(savedSearch.createdAt)}</span>
+        <div className="inline-actions">
+          <button
+            className="secondary-button"
+            onClick={() => handleRunSavedSearch(savedSearch.params)}
+            type="button"
+          >
+            {hasSavedKeywords(savedSearch) ? "Open search" : "Apply filters"}
+          </button>
+          <button
+            className="secondary-button"
+            onClick={() => handleDeleteSavedSearch(savedSearch)}
+            type="button"
+          >
+            Delete
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <ProfilePage>
       <section className="profile-grid">
@@ -3915,16 +3928,12 @@ function ProfileRoutePage({
         <article className="profile-panel">
           <p className="eyebrow">Saved overview</p>
           <h2>
-            {likes.length +
-              collectionsState.savedSearches.length +
-              collectionsState.savedFilters.length +
-              collectionsState.watchlists.length}
+            {likes.length + savedSearches.length + filterCount + collectionsState.watchlists.length}
           </h2>
           <p>
-            {likes.length} likes • {collectionsState.savedSearches.length} saved searches
+            {likes.length} likes • {savedSearches.length} saved searches
             <br />
-            {collectionsState.savedFilters.length} saved filters •{" "}
-            {collectionsState.watchlists.length} watchlists
+            {filterCount} saved filters • {collectionsState.watchlists.length} watchlists
           </p>
         </article>
 
@@ -4002,36 +4011,12 @@ function ProfileRoutePage({
           <div className="section-heading section-heading--split">
             <div>
               <h2>Saved searches</h2>
-              <p>Jump back into your saved search params without rebuilding them.</p>
+              <p>Reopen a search with its keywords and filters.</p>
             </div>
           </div>
 
-          {collectionsState.savedSearches.length > 0 ? (
-            <div className="recent-search-grid">
-              {collectionsState.savedSearches.map((savedSearch) => (
-                <article key={savedSearch.id} className="recent-search-card">
-                  <h2>{savedSearch.label}</h2>
-                  <p>{savedSearch.description}</p>
-                  <span>{formatRecentSearchDate(savedSearch.createdAt)}</span>
-                  <div className="inline-actions">
-                    <button
-                      className="secondary-button"
-                      onClick={() => handleRunSavedSearch(savedSearch.params)}
-                      type="button"
-                    >
-                      Open search
-                    </button>
-                    <button
-                      className="secondary-button"
-                      onClick={() => handleDeleteSavedSearch(savedSearch)}
-                      type="button"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+          {savedSearches.length > 0 ? (
+            <div className="recent-search-grid">{savedSearches.map(renderSavedSearch)}</div>
           ) : (
             <StateCard
               body="Save a search from the search page to reuse it here later."
@@ -4042,14 +4027,15 @@ function ProfileRoutePage({
           <div className="section-heading section-heading--split">
             <div>
               <h2>Saved filters</h2>
-              <p>Reuse your source, sort, type, and price presets from one place.</p>
+              <p>Apply a preset and add new keywords to narrow the results.</p>
             </div>
           </div>
 
-          {collectionsState.savedFilters.length > 0 ? (
+          {filterCount > 0 ? (
             <div className="recent-search-grid">
+              {presets.map(renderSavedSearch)}
               {collectionsState.savedFilters.map((savedFilter) => (
-                <article key={savedFilter.id} className="recent-search-card">
+                <article key={`legacy-${savedFilter.id}`} className="recent-search-card">
                   <h2>{savedFilter.label}</h2>
                   <p>{formatFilterSummary(savedFilter, preferredCurrency)}</p>
                   <span>{formatRecentSearchDate(savedFilter.updatedAt)}</span>

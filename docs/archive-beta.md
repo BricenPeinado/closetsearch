@@ -94,6 +94,11 @@ ports and run Chromium.
   the detail page labels the last price and continues to show available
   alternatives. It suppresses savings and resale estimates for that offer.
   Expired asks are excluded from current pricing research.
+- While signed in, search for boots and set a brand, size and price range.
+  **Save search** keeps the keywords and filters. **Save filters** keeps
+  just the filters. Use **Profile → Saved filters → Apply filters** to
+  check the size and prices, then try a different keyword. Save older
+  presets again if they were missing fields.
 - Open a piece and choose **Save to likes**. If signed out, log in first.
   Accounts with completed onboarding return to the piece for confirmation.
   The saved listing appears in **Profile → Liked items**. Open it from

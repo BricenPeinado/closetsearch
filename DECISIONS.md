@@ -5,6 +5,15 @@ dated, and easy to revisit. Earlier entries preserve the state and rationale at
 the time they were accepted; later decisions supersede production behavior where
 they conflict with preview-era wording.
 
+## 2026-12-23 · Reusable account filters
+
+Store new presets as keyword-free saved searches. Both database drivers
+already store the full search parameters per account. This preserves sizes,
+conditions, currency and decimal prices without a second schema for filters.
+The profile groups keyword-free searches with older saved filters and uses
+the original storage route for each deletion. Earlier presets retain only
+the fields their storage supported.
+
 ## 2026-12-23 · Fastenings in model comparisons
 
 Treat explicit fastening terms as part of a model's identity. Normalize

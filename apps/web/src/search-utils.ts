@@ -265,10 +265,25 @@ export function describeSearch(values: SearchFormValues): string {
     formatListingTypeLabel(values.listingType),
     values.marketStatus || null,
     formatSortLabel(values.sort),
-    formatPriceLabel(values.minPrice, values.maxPrice, values.currency),
+    formatPriceLabel(values.minPrice, values.maxPrice, values.currency) ?? values.currency ?? null,
   ].filter((detail): detail is string => detail !== null && detail.length > 0);
 
   return details.length > 0 ? details.join(" • ") : "Keyword search";
+}
+
+export function createSavedFilterPreset(values: SearchFormValues) {
+  const filters = { ...values, query: "" };
+  const params = createSearchParams(filters).toString();
+  if (!params) {
+    return null;
+  }
+
+  const name = filters.brand || filters.category || filters.source;
+  return {
+    label: name ? `${name} preset` : "Filter preset",
+    description: describeSearch(filters),
+    params,
+  };
 }
 
 export function createRecentSearchEntry(values: SearchFormValues): RecentSearchEntry | null {
