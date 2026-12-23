@@ -23,6 +23,13 @@ and marked collaborations unscoped to avoid excluding valid alternatives.
 This rule checks brand evidence only. Comparisons still require a matching
 model and compatible variants.
 
+## 2026-12-23 · Ranking delivery destinations
+
+Use the original quote's destination country as the comparison reference.
+Never infer the shopper's address. Sort that country's USD subtotals first
+and calculate savings only against the first matching quote. Keep offers
+with other or missing destinations visible and identify them separately.
+
 ## 2026-12-23 · Comparing shipping quotes
 
 Default to item prices and let shoppers opt into quoted shipping. Add in

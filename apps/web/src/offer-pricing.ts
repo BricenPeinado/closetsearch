@@ -16,6 +16,29 @@ interface ShippingQuote {
   destination?: string;
 }
 
+const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+
+function shippingCountry(value?: string) {
+  const code = value?.trim().toUpperCase();
+  // Two identical placeholders or broad regions are not a delivery country.
+  if (!code || !/^[A-Z]{2}$/.test(code) || /^(EU|EZ|UN|XA|XB|ZZ)$/.test(code)) return;
+  return regions.of(code) ? code : undefined;
+}
+
+export function compareShippingQuotes(
+  a: ShippingQuote | undefined,
+  b: ShippingQuote | undefined,
+  destination?: string,
+) {
+  function group(quote?: ShippingQuote) {
+    if (quote?.cents === undefined) return 3;
+    if (!quote.destination) return 2;
+    return quote.destination === destination ? 0 : 1;
+  }
+  // The incoming order is by item price. Preserve it for incomplete quotes.
+  return group(a) - group(b) || (a?.cents ?? 0) - (b?.cents ?? 0);
+}
+
 /** A quoted subtotal, never a prediction of checkout fees or delivery eligibility. */
 export function quoteWithShipping(item: Listing): ShippingQuote {
   if (item.listingType !== "buy_now" || listingStatus(item) !== "active")
@@ -49,7 +72,7 @@ export function quoteWithShipping(item: Listing): ShippingQuote {
   const unavailable = { note: "USD subtotal unavailable" };
   if (price === undefined || price <= 0 || !Number.isSafeInteger(price + fee)) return unavailable;
   const total = price + fee;
-  const destination = shipping?.destinationCountry?.trim().toUpperCase() || undefined;
+  const destination = shippingCountry(shipping?.destinationCountry);
   if (original.currency === "USD") return { cents: total, cost, destination };
 
   // Round after adding in source currency so two partial cents cannot inflate the total.

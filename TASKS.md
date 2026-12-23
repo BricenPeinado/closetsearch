@@ -16,6 +16,7 @@
 - [x] Default foreign-currency display to sourced USD when a quote is available
 - [x] Verify stored conversions and keep fallback prices consistent across display, ranking and comparison
 - [x] Compare item prices with quoted shipping and separate incomplete quotes
+- [x] Rank same-destination shipping quotes first and label other or unknown destinations
 - [x] Show consistent USD subtotals and shipping uncertainty on active fixed-price cards and details
 - [x] Jump between a listing and its comparison without losing filters or adding navigation history
 - [x] Make market research free to accounts and separate sold and asking evidence

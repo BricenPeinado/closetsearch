@@ -65,6 +65,54 @@ test("brand search → model offers → same tagged size → another detail", as
   await expect(panel.locator("li")).toHaveCount(2);
 });
 
+test("shipping savings agree with the first offer for the same destination", async ({ page }) => {
+  const api = "http://127.0.0.1:4400";
+  const response = await page.request.get(api + "/search?q=Balenciaga");
+  const samples = (await response.json()) as SearchResponse;
+  const [target, domestic, foreign, unknown] = samples.listings;
+
+  function free(item: Listing, amount: number, destinationCountry?: string): Listing {
+    const price = { amount, currency: "USD" };
+    return {
+      ...item,
+      title: target.title,
+      price,
+      pricing: { original: price },
+      shipping: { isFree: true, destinationCountry },
+    };
+  }
+  const path = "/listings/" + encodeURIComponent(target.id);
+  await page.route(api + path, (route) => route.fulfill({ json: { listing: target } }));
+  await page.route(api + "/search?**", (route) =>
+    route.fulfill({
+      json: {
+        ...samples,
+        listings: [free(foreign, 310, "CA"), free(unknown, 280, "ZZ"), free(domestic, 345, "US")],
+        pagination: { page: 1, pageSize: 48, hasMore: false },
+      },
+    }),
+  );
+  await page.goto(path);
+  const panel = page.getByRole("region", { name: "Compare prices" });
+  const rows = panel.locator("li");
+  await expect(rows.first()).toContainText("$280.00");
+  const shipping = panel.getByRole("checkbox", { name: "Include quoted shipping" });
+  await shipping.check();
+  await expect(rows.first()).toContainText("$345.00");
+  await expect(rows.nth(1)).toContainText("Different destination");
+  await expect(rows.last()).toContainText("Destination unknown");
+  await expect(panel).toContainText("$87.00 less");
+  await shipping.uncheck();
+  await expect(rows.first()).toContainText("$280.00");
+  await expect(panel).toContainText("$140.00 less");
+
+  target.shipping = { ...target.shipping, destinationCountry: "ZZ" };
+  await page.reload();
+  await shipping.check();
+  await expect(panel).toContainText("No destination to compare against");
+  await expect(panel).not.toContainText(" less.");
+});
+
 test("keeps selected size, deduplicates and sorts USD offers after a failed next page", async ({
   page,
 }) => {

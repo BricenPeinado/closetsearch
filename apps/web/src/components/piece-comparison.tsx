@@ -13,7 +13,7 @@ import {
 import { fetchJson } from "../api-client";
 import { mergeUniqueListings } from "../listing-pagination";
 import { formatMinorMoney, formatMoney } from "../product-formatting";
-import { quoteWithShipping } from "../offer-pricing";
+import { compareShippingQuotes, quoteWithShipping } from "../offer-pricing";
 import { ListingPhoto } from "./listing-photo";
 
 // Move focus without a route change so Back still returns to the search.
@@ -104,26 +104,25 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
     quote: includeShipping ? quoteWithShipping(item) : undefined,
     size: readTaggedSize(item.translatedTitle ?? item.title, item.size),
   }));
+  const currentQuote = includeShipping ? quoteWithShipping(listing) : undefined;
+  const destination = currentQuote?.destination;
   if (includeShipping) {
-    matches.sort((a, b) => (a.quote?.cents ?? Infinity) - (b.quote?.cents ?? Infinity));
+    matches.sort((a, b) => compareShippingQuotes(a.quote, b.quote, destination));
   }
   const offers = sameSize
     ? matches.filter(({ size }) => size.label && size.label === identity?.taggedSize)
     : matches;
-  const currentQuote = includeShipping ? quoteWithShipping(listing) : undefined;
   const current = includeShipping
     ? currentQuote?.cents
     : listing.listingType === "buy_now" && listingStatus(listing) === "active"
       ? usdCents(listing)
       : undefined;
+  const first = offers[0];
   const cheapest = includeShipping
-    ? offers.find(
-        ({ quote }) =>
-          quote?.cents !== undefined &&
-          quote.destination &&
-          quote.destination === currentQuote?.destination,
-      )?.quote?.cents
-    : offers[0] && usdCents(offers[0].item);
+    ? destination && first?.quote?.destination === destination
+      ? first.quote.cents
+      : undefined
+    : first && usdCents(first.item);
   const savings = current && cheapest && current > cheapest ? current - cheapest : undefined;
   return (
     <section className="piece-compare" aria-labelledby="compare-heading">
@@ -160,7 +159,7 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
               {currentQuote.cents !== undefined
                 ? "This listing · " +
                   formatMinorMoney(currentQuote.cents, "USD", locale) +
-                  (currentQuote.destination ? " to " + currentQuote.destination : "")
+                  (destination ? " to " + destination : " · Destination unknown")
                 : "This listing · " + currentQuote.note}
             </span>
           ) : current !== undefined ? (
@@ -204,9 +203,16 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
               : ""}
             Likely matches based on the brand and model in each title. Check the edition, size and
             condition.{" "}
-            {includeShipping
-              ? "USD subtotals include quoted shipping. Check the destination, taxes and import fees. Item-only prices follow complete quotes."
-              : "Prices exclude shipping and import fees."}
+            {includeShipping ? (
+              <>
+                {destination
+                  ? "Quotes to " + destination + " come first. "
+                  : "No destination to compare against. "}
+                Check delivery, taxes and import fees. Item-only prices follow quoted subtotals.
+              </>
+            ) : (
+              "Prices exclude shipping and import fees."
+            )}
           </p>
           <ul>
             {offers.map(({ item, size, quote }) => {
@@ -238,7 +244,9 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
                               (quote.cost.amount === 0
                                 ? " · Free shipping"
                                 : " + " + formatMoney(quote.cost, locale) + " shipping") +
-                              (quote.destination ? " to " + quote.destination : "") +
+                              (quote.destination
+                                ? " to " + quote.destination
+                                : " · Destination unknown") +
                               (quote.note ? " · " + quote.note : "")
                             : [
                                 quote.note,
@@ -249,6 +257,9 @@ export function PieceComparison({ listing, locale }: { listing: Listing; locale:
                                 .filter(Boolean)
                                 .join(" · ")}
                         </small>
+                      ) : null}
+                      {destination && quote?.destination && destination !== quote.destination ? (
+                        <small>Different destination</small>
                       ) : null}
                     </span>
                     <span className="piece-compare__amount">

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Listing } from "@closetsearch/shared";
-import { offerShippingSummary, quoteWithShipping } from "./offer-pricing";
+import { compareShippingQuotes, offerShippingSummary, quoteWithShipping } from "./offer-pricing";
 
 const usd = (amount: number) => ({ amount, currency: "USD" });
 const item = { price: usd(345), listingType: "buy_now", market: { status: "active" } } as Listing;
@@ -36,6 +36,29 @@ it("uses a single USD subtotal on cards and details, never a supplied landed est
   });
   expect(offerShippingSummary({ ...item, listingType: "auction" })).toBeUndefined();
   expect(offerShippingSummary({ ...item, market: { status: "sold" } })).toBeUndefined();
+});
+
+it("ranks quotes to the reference country before other, unknown and incomplete quotes", () => {
+  const quote = (amount: number, destinationCountry?: string) =>
+    quoteWithShipping({
+      ...item,
+      price: usd(amount),
+      shipping: { isFree: true, destinationCountry },
+    });
+  const home = quote(410, " us ");
+  const cheaper = quote(345, "US");
+  const other = quote(310, "CA");
+  const unknown = quote(200);
+  const missing = quoteWithShipping(item);
+  const offers = [missing, unknown, other, home, cheaper];
+  const sorted = (country?: string) =>
+    [...offers].sort((a, b) => compareShippingQuotes(a, b, country));
+  expect(sorted("US")).toEqual([cheaper, home, other, unknown, missing]);
+  expect(sorted("CA")).toEqual([other, cheaper, home, unknown, missing]);
+  expect(sorted()).toEqual([other, cheaper, home, unknown, missing]);
+  for (const placeholder of ["", "unknown", "worldwide", "XX", "ZZ", "EU", "N/A"]) {
+    expect(quote(200, placeholder)).toEqual(unknown);
+  }
 });
 
 it("keeps a verified local shipping fee when no USD quote is available", () => {

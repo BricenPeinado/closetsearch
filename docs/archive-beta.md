@@ -75,7 +75,9 @@ ports and run Chromium.
 - Price comparisons start with item asks. The optional shipping view adds an
   explicit buyer quote in the source currency before rounding to USD. Unknown,
   restricted or conflicting quotes stay visible as item-only prices. Savings
-  require the same known destination country. Check delivery eligibility,
+  require the same known destination country. Quotes for the original
+  listing's destination come first, followed by other countries, unknown
+  destinations and item-only prices. Check delivery eligibility,
   taxes, import duties and proxy fees with the marketplace.
   Supported non-USD prices can use [ECB rates via Frankfurter](https://frankfurter.dev/).
   Only currency codes are sent. Set `FX_ENABLED=false` to opt out of lookups.
