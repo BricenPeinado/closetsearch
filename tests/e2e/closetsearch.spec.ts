@@ -115,6 +115,12 @@ test("signed-in onboarding and likes persist through the API-backed UI", async (
   await expect(page).toHaveURL("/");
   await expect(page.getByText(`@${username}`)).toBeVisible();
 
+  await test.step("save from detail after login, revisit and remove", async () => {
+    await checkDetailLikes(page, username);
+  });
+  await page.goto("/");
+  await expect(page.getByText(`@${username}`)).toBeVisible();
+
   const likeButton = page.getByRole("button", { name: "Save to likes" }).first();
   await expect(likeButton).toBeVisible();
   await likeButton.click();
@@ -130,13 +136,7 @@ test("signed-in onboarding and likes persist through the API-backed UI", async (
   await expect(page.getByRole("button", { name: "Remove from likes" }).first()).toBeVisible();
 });
 
-test("saving a piece from its detail page survives login and reload", async ({
-  page,
-}, testInfo) => {
-  const username = await signUp(page, testInfo);
-  await page.getByLabel("Favorite brands").fill("Balenciaga");
-  await page.getByRole("button", { name: "Save preferences" }).click();
-  await expect(page).toHaveURL("/");
+async function checkDetailLikes(page: Page, username: string) {
   await page.context().clearCookies();
   await page.goto("/search?q=Balenciaga");
   const title = "Balenciaga Alaska Snow Boots Black EU 42";
@@ -165,7 +165,7 @@ test("saving a piece from its detail page survives login and reload", async ({
   await expect(save).toBeEnabled();
   await page.reload();
   await expect(save).toHaveAttribute("aria-pressed", "false");
-});
+}
 
 test("signed-in watchlists persist through create, edit, and delete", async ({
   page,
